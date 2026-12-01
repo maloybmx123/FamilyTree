@@ -1583,6 +1583,21 @@ table.data thead th{
   0%,100%{ transform:translateX(0); } 25%{ transform:translateX(-7px); }
   75%{ transform:translateX(7px); }
 }
+
+/* Кружки детей, нарисованных в другой ветви — под карточкой родителя. */
+.kid-dock{
+  position:absolute; left:6px; bottom:-9px; display:flex; gap:3px; z-index:3;
+}
+.kid-dot{
+  width:20px; height:20px; border-radius:50%; padding:0; cursor:pointer;
+  border:1px solid var(--line); background:var(--paper) center/cover no-repeat;
+  display:flex; align-items:center; justify-content:center; color:var(--ink-faint);
+  box-shadow:0 1px 3px rgba(0,0,0,.14);
+}
+.kid-dot svg{ width:12px; height:12px; }
+.kid-dot.sex-m{ border-color:var(--male-edge,#9db6cc); }
+.kid-dot.sex-f{ border-color:var(--female-edge,#d6a9bb); }
+.kid-dot:hover{ border-color:var(--accent); color:var(--accent); }
 </style>
 </head>
 <body>
@@ -2215,6 +2230,24 @@ table.data thead th{
       try { localStorage.setItem(LS_TREE, JSON.stringify(this.tree)); }
       catch (e) { console.error('Не удалось сохранить дерево', e); }
       if (!silent) this.emit('tree');
+    },
+    /** Очистить журнал и запомнить, когда это сделали. Без отметки чужое
+        устройство при первой же сверке привозило всё обратно, а старая
+        выгрузка возвращала журнал при загрузке дерева из файла. */
+    clearLog: function () {
+      this.tree.changes = [];
+      this.tree.meta.logClearedAt = nowISO();
+      this.save(true);
+    },
+    /** Выбросить записи журнала, сделанные до очистки. */
+    trimLog: function (tree) {
+      var t = tree || this.tree;
+      var порог = (t.meta || {}).logClearedAt;
+      if (!порог) return t;
+      t.changes = (t.changes || []).filter(function (c) {
+        return c && c.ts && c.ts > порог;
+      });
+      return t;
     },
     saveUsers: function () { this.save(true); },
     saveSync: function () {
@@ -3655,37 +3688,32 @@ table.data thead th{
       while (x && шаг++ < 200) x = x.parent;
       if (шаг >= 200) u.parent = null;
     });
-    /* Карточки-повторы. Человек на схеме может стоять только в одном
-       месте — рядом с супругом, в его ветви. Тогда среди своих братьев и
-       сестёр его нет, и к родителям от него пришлось бы тянуть длинную
-       линию через весь холст. Большие генеалогические программы делают
-       иначе: на месте среди братьев ставят бледную карточку-повтор с
-       пометкой «он нарисован в другой ветви».
-
-       Считаем повторы по тем же семьям, по которым потом рисуем линии:
-       иначе где-то повтора не окажется и вместо него протянется линия
-       через полдерева. */
-    var призраки = [], ужеЕсть = {};
+    /* Ребёнок, нарисованный в другой ветви (обычно рядом со своим
+       супругом), раньше занимал место бледной карточкой-повтором. Места
+       это ело много, а читалось плохо. Теперь у родителя на карточке
+       появляется маленький кружок с лицом такого ребёнка: нажал —
+       увидел, кто это, и перешёл к нему. */
+    this.kidsAway = {};
+    var ушли = this.kidsAway;
     Object.keys(S.tree.families).forEach(function (fid) {
       var f = S.tree.families[fid];
       var от = [f.husb, f.wife].filter(function (x) { return x && чей[x]; });
       if (!от.length) return;
       var группы = (от.length === 2 && чей[от[0]] === чей[от[1]])
-        ? [чей[от[0]]] : от.map(function (x) { return чей[x]; });
+        ? [{ u: чей[от[0]], ids: от }] : от.map(function (x) { return { u: чей[x], ids: [x] }; });
       (f.children || []).forEach(function (cid) {
         var cu = чей[cid];
         if (!cu) return;
-        группы.forEach(function (u) {
-          if (!u || cu.parent === u) return;         // и так стоит под этой парой
-          var ключ = 'ghost:' + u.ids.join(',') + ':' + cid;
-          if (ужеЕсть[ключ]) return;
-          ужеЕсть[ключ] = 1;
-          призраки.push({ ids: [cid], ghost: true, gkey: ключ, kids: [], w: CARD,
-                          gen: u.gen + 1, parent: u, bloodId: cid });
+        группы.forEach(function (g) {
+          if (!g.u || cu.parent === g.u) return;     // и так стоит под этой парой
+          g.ids.forEach(function (pid) {
+            ушли[pid] = ушли[pid] || [];
+            if (ушли[pid].indexOf(cid) < 0) ушли[pid].push(cid);
+          });
         });
       });
     });
-    units = units.concat(призраки);
+
     units.forEach(function (u) { if (u.parent) u.parent.kids.push(u); });
     // дети в ряду — по старшинству
     units.forEach(function (u) {
@@ -3766,17 +3794,6 @@ table.data thead th{
     все.forEach(function (n) {
       var left = n.x - n.w / 2;
       var ряд = PAD + (n.gen - minGen) * LEVEL;
-      if (n.ghost) {
-        var гид = n.ids[0], гп = S.person(гид);
-        if (!гп) return;
-        var гвдоль = PAD + left;
-        var ключ = n.gkey || ('ghost:' + гид);
-        var гc = { id: ключ, realId: гид, person: гп, w: CW, h: CH, role: 'ghost',
-                   x: horiz ? ряд : гвдоль, y: horiz ? гвдоль : ряд };
-        cards.push(гc); placed[ключ] = гc;
-        maxX = Math.max(maxX, гвдоль + CARD);
-        return;
-      }
       n.ids.forEach(function (id, i) {
         var p = S.person(id);
         if (!p || placed[id]) return;
@@ -3812,10 +3829,8 @@ table.data thead th{
         var u = чей[g[0]];
         var близ = [], дал = [];
         дети.forEach(function (c) {
-          var гк = 'ghost:' + u.ids.join(',') + ':' + c;
+          // кто стоит под этой парой — линией; остальные показаны кружком
           if (чей[c] && чей[c].parent === u) близ.push(c);
-          else if (placed[гк]) близ.push(гк);                // стоит повтором
-          else дал.push(c);
         });
         if (близ.length) links.push({ kind: 'family', far: false, from: g, kids: близ });
         if (дал.length) links.push({ kind: 'family', far: true, from: g, kids: дал });
@@ -4232,7 +4247,7 @@ table.data thead th{
     var self = this, p = c.person, prefs = S.prefs;
     var el = document.createElement('div');
     var radius = prefs.card.shape === 'circle' ? Math.round(c.h / 2) : prefs.card.radius;
-    var повтор = c.role === 'ghost';
+    var повтор = false;        // бледных карточек-повторов больше нет
     el.className = 'node sex-' + (p.sex || 'U').toLowerCase() +
       (p.id === this.openId ? ' is-open' : '') +
       (c.role === 'loose' ? ' is-loose' : '') +
@@ -4278,6 +4293,37 @@ table.data thead th{
     }
     if (повтор) html += '<span class="node-echo" aria-hidden="true">↗</span>';
     el.innerHTML = html;
+
+    /* Дети, нарисованные в другой ветви: маленькие кружки снизу. Нажатие
+       показывает, кто это, и переносит к нему. Так родня видна на своём
+       месте, а места на полотне занимает ровно столько, сколько надо. */
+    var ушедшие = ((this.kidsAway || {})[p.id] || []).filter(function (id) { return S.person(id); });
+    if (ушедшие.length) {
+      var kdock = document.createElement('div');
+      kdock.className = 'kid-dock';
+      kdock.title = 'Дети, нарисованные в другой ветви';
+      ушедшие.forEach(function (kid) {
+        var k = S.person(kid);
+        var dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'kid-dot sex-' + (k.sex || 'U').toLowerCase();
+        dot.innerHTML = global.Icon(k.sex === 'F' ? 'personF' : 'personM');
+        dot.title = S.fullName(k) + ' — нарисован(а) в другой ветви';
+        dot.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.miniCard(k, dot, 'ребёнок · нарисован(а) рядом со своим супругом');
+        });
+        if (prefs.showPhotos && k.photo) {
+          S.mediaURL(k.photo).then(function (url) {
+            if (!url) return;
+            dot.style.backgroundImage = 'url(' + url + ')';
+            dot.innerHTML = '';
+          });
+        }
+        kdock.appendChild(dot);
+      });
+      el.appendChild(kdock);
+    }
 
     /* Пришёл в семью со стороны — значок ведёт в его собственную ветвь,
        к родителям. Это и есть «посмотреть её родню», не теряя своего места. */
@@ -4372,6 +4418,40 @@ table.data thead th{
 
   /* ---------------- масштаб и перетаскивание ---------------- */
   /** Подсказка про бывшего супруга: кто это и что с ним связано. */
+  /** Общая подсказка про человека рядом: кто это и куда перейти. */
+  Tree.prototype.miniCard = function (кто, near, подпись) {
+    var self = this;
+    var old = document.getElementById('exPop');
+    if (old) old.remove();
+    var pop = document.createElement('div');
+    pop.className = 'ex-pop';
+    pop.id = 'exPop';
+    pop.innerHTML = '<div class="ex-name">' + esc(S.fullName(кто)) + '</div>' +
+      '<div class="ex-sub">' + esc(подпись || '') + ' · ' +
+      esc(S.years(кто) || 'годы неизвестны') + '</div>' +
+      '<div class="btn-row">' +
+      '<button class="btn btn-sm" data-ex="open">Открыть карточку</button>' +
+      '<button class="btn btn-sm" data-ex="show">Показать в дереве</button></div>';
+    document.body.appendChild(pop);
+    var r = near.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
+    pop.style.top = (r.bottom + 6) + 'px';
+    pop.querySelector('[data-ex="open"]').addEventListener('click', function () {
+      pop.remove(); self.onSelect(кто.id);
+    });
+    pop.querySelector('[data-ex="show"]').addEventListener('click', function () {
+      pop.remove(); self.jumpTo(кто.id);
+    });
+    setTimeout(function () {
+      var close = function (e) {
+        if (pop.contains(e.target)) return;
+        pop.remove();
+        document.removeEventListener('click', close);
+      };
+      document.addEventListener('click', close);
+    }, 0);
+  };
+
   Tree.prototype.exCard = function (ex, near) {
     var self = this;
     var old = document.getElementById('exPop');
@@ -5766,10 +5846,17 @@ table.data thead th{
     });
     out.tabs = order.map(function (id) { return tabs[id]; });
 
-    /* --- журнал изменений: объединение без повторов --- */
+    /* --- журнал изменений: объединение без повторов ---
+       Очистку журнала уважаем с обеих сторон: записи, сделанные раньше
+       самой поздней очистки, обратно не берём. */
+    out.meta = out.meta || {};
+    var чистка = [(out.meta || {}).logClearedAt || '',
+                  ((remote.meta || {}).logClearedAt) || ''].sort().pop();
+    if (чистка) out.meta.logClearedAt = чистка;
     var seen = {}, log = [];
     (out.changes || []).concat(remote.changes || []).forEach(function (c) {
       if (!c || seen[c.id]) return;
+      if (чистка && (!c.ts || c.ts <= чистка)) return;
       seen[c.id] = 1;
       log.push(c);
     });
@@ -10559,7 +10646,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '35', BUILD_DATE = '1 декабря 2026';
+  var BUILD = '36', BUILD_DATE = '1 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -11507,10 +11594,10 @@ table.data thead th{
         if (clr) clr.addEventListener('click', function () {
           self.confirm('Очистить журнал изменений?',
             'Пропадёт только история правок — люди, фотографии и связи останутся на месте. ' +
-            'У других родственников журнал восстановится при следующей синхронизации с их устройств.',
+            'Очистка запоминается: старые записи не вернутся ни при сверке с другим ' +
+            'устройством, ни при загрузке дерева из старой копии.',
             function () {
-              S.tree.changes = [];
-              S.save(true);
+              S.clearLog();
               self.renderChanges();
               self.toast('Журнал очищен');
             });
@@ -13759,6 +13846,15 @@ table.data thead th{
          неправильно: в нём лежат строки вместо людей. Отсеиваем их сразу,
          иначе мусор переезжает из копии в копию. */
       var убрано = global.IO.cleanTree(incoming);
+      /* Журнал и корзина — хозяйство этого устройства. Если человек их
+         чистил, старая выгрузка не должна приносить всё обратно: переносим
+         отметку об очистке и отбрасываем записи старше неё. */
+      incoming.meta = incoming.meta || {};
+      var бывшаяОчистка = (S.tree.meta || {}).logClearedAt || '';
+      if (бывшаяОчистка > (incoming.meta.logClearedAt || '')) {
+        incoming.meta.logClearedAt = бывшаяОчистка;
+      }
+      S.trimLog(incoming);
       var n = Object.keys((incoming && incoming.persons) || {}).length;
       var users = ((incoming.users || []).length);
 
