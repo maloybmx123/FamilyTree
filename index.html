@@ -1480,6 +1480,35 @@ table.data thead th{
 }
 
 .pane-scroll::before, .pane-scroll::after { content: ''; display: block; height: 16px; }
+
+/* ---------- карточка персоны: просмотр и правка ----------
+   Открывается карточка на просмотр: поля читаются как текст, кнопок
+   правки не видно. Карандаш в шапке переводит её в рабочий вид. */
+.sheet .edit-sw { color: var(--accent); }
+.sheet.is-view .sheet-bar { display: none; }
+.sheet.is-view .sheet-body input:not([type=checkbox]):not([type=radio]),
+.sheet.is-view .sheet-body textarea,
+.sheet.is-view .sheet-body select {
+  border-color: transparent; background: transparent; padding-left: 0;
+  color: var(--ink); appearance: none; resize: none; cursor: default;
+}
+.sheet.is-view .sheet-body select { background-image: none; }
+.sheet.is-view .sheet-body input[type=checkbox] { opacity: .7; }
+.sheet.is-view .sheet-body [data-act="delPerson"],
+.sheet.is-view .sheet-body [data-act="addField"],
+.sheet.is-view .sheet-body [data-act="addEvent"],
+.sheet.is-view .sheet-body [data-act="editEventNow"],
+.sheet.is-view .sheet-body [data-act="delField"],
+.sheet.is-view .sheet-body [data-act="delEvent"],
+.sheet.is-view .sheet-body [data-act="pickPlace"],
+.sheet.is-view .sheet-body [data-act="dropPlace"],
+.sheet.is-view .sheet-body [data-act="pickViewers"],
+.sheet.is-view .sheet-body .mic-btn,
+.sheet.is-view .sheet-head [data-act="addRel"],
+.sheet.is-view .sheet-body .files-top .menu-wrap,
+.sheet.is-view .sheet-body .btn-danger { display: none; }
+/* Пустая строка в просмотре не должна выглядеть как поле для ввода */
+.sheet.is-view .sheet-body .row > div:empty::before { content: '—'; color: var(--ink-faint); }
 </style>
 </head>
 <body>
@@ -3399,6 +3428,211 @@ table.data thead th{
     return { cards: cards, links: links, w: w, h: h, map: placed };
   };
 
+  /* ---------------- всё дерево целиком ----------------
+     Обычная родословная строится от одного человека: вверх предки, вниз
+     потомки. Братья деда, их дети и внуки в такую схему не попадают —
+     программа их просто не обходила, и человек с живыми родителями
+     оказывался нарисован отдельно от них.
+
+     Здесь дерево считается иначе и сразу всё: у каждого определяется
+     поколение (ряд), пары стоят вместе, дети — под своей парой. Линии
+     рисуются по всем записанным семьям, поэтому родители и дети всегда
+     соединены, даже если ветви разошлись далеко. */
+  Tree.prototype.computeAll = function () {
+    var prefs = S.prefs, CW = prefs.card.w, CH = prefs.card.h;
+    var horiz = this.mode === 'horizontal';
+    var LEVEL = horiz ? CW + 110 : CH + 78;      // шаг между поколениями
+    var MATE = horiz ? CH + 10 : CW + 12;        // шаг внутри пары
+    var CARD = horiz ? CH : CW;                  // размер эскиза вдоль ряда
+    var GAP = horiz ? 22 : 26;                   // просвет между соседями
+
+    var people = S.persons();
+    if (!people.length) return { cards: [], links: [], w: 0, h: 0, map: {} };
+
+    /* 1. Пары. Муж и жена всегда стоят рядом и двигаются вместе. */
+    var чей = {}, units = [];
+    people.forEach(function (p) {
+      if (чей[p.id]) return;
+      var ids = [p.id];
+      S.currentSpouses(p.id).forEach(function (sp) {
+        if (!чей[sp.id] && ids.indexOf(sp.id) < 0) ids.push(sp.id);
+      });
+      var u = { ids: ids, kids: [], w: (ids.length - 1) * MATE + CARD, gen: null, parent: null };
+      ids.forEach(function (id) { чей[id] = u; });
+      units.push(u);
+    });
+
+    /* 2. Поколения. Ребёнок — рядом ниже родителя, супруги — в одном ряду.
+       Расходимся волной от первого попавшегося человека, потом от каждого
+       следующего, до кого волна не дошла. */
+    var очередь = [];
+    people.forEach(function (p) {
+      var u = чей[p.id];
+      if (u.gen !== null) return;
+      u.gen = 0; очередь.push(u);
+      while (очередь.length) {
+        var cur = очередь.shift();
+        cur.ids.forEach(function (id) {
+          S.parentsOf(id).forEach(function (r) {
+            var v = чей[r.id];
+            if (v && v.gen === null) { v.gen = cur.gen - 1; очередь.push(v); }
+          });
+          S.childrenOf(id).forEach(function (r) {
+            var v = чей[r.id];
+            if (v && v.gen === null) { v.gen = cur.gen + 1; очередь.push(v); }
+          });
+          S.spousesOf(id).forEach(function (r) {
+            var v = чей[r.id];
+            if (v && v.gen === null) { v.gen = cur.gen; очередь.push(v); }
+          });
+        });
+      }
+    });
+
+    /* 3. У каждой пары — своя пара родителей: под ней она и встанет.
+       Берём родителей того из супругов, кто в этой семье «кровный». */
+    units.forEach(function (u) {
+      u.ids.some(function (id) {
+        var ps = S.parentsOf(id);
+        if (!ps.length) return false;
+        var родит = чей[ps[0].id];
+        if (!родит || родит === u || родит.gen === null || родит.gen >= u.gen) return false;
+        u.parent = родит; u.bloodId = id;
+        return true;
+      });
+      if (!u.bloodId) u.bloodId = u.ids[0];
+    });
+    // защита от замкнутого круга в данных: предок не может быть сам себе потомком
+    units.forEach(function (u) {
+      var шаг = 0, x = u;
+      while (x && шаг++ < 200) x = x.parent;
+      if (шаг >= 200) u.parent = null;
+    });
+    units.forEach(function (u) { if (u.parent) u.parent.kids.push(u); });
+    /* Если в записях путаница (например, человек женат на ровеснике своего
+       отца), ряд мог получиться вровень с родителями. Поправляем: ребёнок
+       опускается на ряд ниже, и так несколько заходов, пока всё не сойдётся. */
+    for (var заход = 0; заход < 30; заход++) {
+      var поправили = false;
+      people.forEach(function (p) {
+        var cu = чей[p.id];
+        S.parentsOf(p.id).forEach(function (r) {
+          var pu = чей[r.id];
+          if (pu && cu && pu.gen >= cu.gen) { cu.gen = pu.gen + 1; поправили = true; }
+        });
+      });
+      if (!поправили) break;
+    }
+    // дети в ряду — по старшинству
+    units.forEach(function (u) {
+      u.kids.sort(function (a, b) {
+        var ad = ((S.person(a.bloodId) || {}).birth || {}).date || 'яяяя';
+        var bd = ((S.person(b.bloodId) || {}).birth || {}).date || 'яяяя';
+        return String(ad).localeCompare(String(bd));
+      });
+    });
+
+    /* 4. Раскладка вбок: каждое дерево укладываем по контурам и ставим
+       рядом с предыдущим, чтобы ветви не налезали друг на друга. */
+    var корни = units.filter(function (u) { return !u.parent; });
+    /* Деревья ставим не вразнобой, а по соседству: сперва самое большое,
+       потом те, что связаны с ним роднёй. Тогда линии между ветвями
+       короткие, а не через весь холст. */
+    (function () {
+      var корень = {}, размер = {};
+      units.forEach(function (u) {
+        var x = u, шаг = 0;
+        while (x.parent && шаг++ < 200) x = x.parent;
+        корень[units.indexOf(u)] = x;
+        размер[units.indexOf(x)] = (размер[units.indexOf(x)] || 0) + u.ids.length;
+      });
+      var рядом = {};
+      корни.forEach(function (r) { рядом[units.indexOf(r)] = []; });
+      Object.keys(S.tree.families).forEach(function (fid) {
+        var f = S.tree.families[fid];
+        var люди = [f.husb, f.wife].concat(f.children || []).filter(function (x) { return x && чей[x]; });
+        var деревья = [];
+        люди.forEach(function (id) {
+          var k = units.indexOf(корень[units.indexOf(чей[id])]);
+          if (деревья.indexOf(k) < 0) деревья.push(k);
+        });
+        деревья.forEach(function (a) {
+          деревья.forEach(function (b) { if (a !== b && рядом[a]) рядом[a].push(b); });
+        });
+      });
+      корни.sort(function (a, b) {
+        return (размер[units.indexOf(b)] || 0) - (размер[units.indexOf(a)] || 0);
+      });
+      var порядок = [], взяли = {};
+      корни.forEach(function (r) {
+        var k = units.indexOf(r);
+        if (взяли[k]) return;
+        var стопка = [k];
+        while (стопка.length) {
+          var x = стопка.shift();
+          if (взяли[x] || !рядом[x]) continue;
+          взяли[x] = 1; порядок.push(units[x]);
+          рядом[x].forEach(function (y) { if (!взяли[y]) стопка.push(y); });
+        }
+      });
+      if (порядок.length === корни.length) корни = порядок;
+    })();
+    var сдвиг = 0, все = [];
+    корни.forEach(function (root) {
+      tidy(root, GAP);
+      var узлы = [];
+      placeTree(root, 0, узлы);
+      var min = Infinity, max = -Infinity;
+      узлы.forEach(function (n) {
+        min = Math.min(min, n.x - n.w / 2);
+        max = Math.max(max, n.x + n.w / 2);
+      });
+      узлы.forEach(function (n) { n.x = n.x - min + сдвиг; });
+      сдвиг += (max - min) + CARD + GAP * 2;
+      все = все.concat(узлы);
+    });
+
+    /* 5. Эскизы и линии. */
+    var cards = [], links = [], placed = {};
+    var minGen = Infinity, maxGen = -Infinity, maxX = 0;
+    все.forEach(function (n) { minGen = Math.min(minGen, n.gen); maxGen = Math.max(maxGen, n.gen); });
+    var PAD = 60;
+    все.forEach(function (n) {
+      var left = n.x - n.w / 2;
+      var ряд = PAD + (n.gen - minGen) * LEVEL;
+      n.ids.forEach(function (id, i) {
+        var p = S.person(id);
+        if (!p || placed[id]) return;
+        var вдоль = PAD + left + i * MATE;
+        var c = { id: id, person: p, w: CW, h: CH, role: i === 0 ? 'blood' : 'spouse',
+                  x: horiz ? ряд : вдоль, y: horiz ? вдоль : ряд };
+        cards.push(c); placed[id] = c;
+        maxX = Math.max(maxX, вдоль + CARD);
+      });
+      for (var i = 1; i < n.ids.length; i++) {
+        links.push({ kind: 'couple', a: n.ids[i - 1], b: n.ids[i] });
+      }
+    });
+    Object.keys(S.tree.families).forEach(function (fid) {
+      var f = S.tree.families[fid];
+      var от = [f.husb, f.wife].filter(function (x) { return x && placed[x]; });
+      if (!от.length) return;
+      var одной_парой = от.length === 2 && чей[от[0]] === чей[от[1]];
+      (f.children || []).forEach(function (c) {
+        if (!placed[c]) return;
+        if (одной_парой) links.push({ kind: 'parent', from: от, to: c });
+        else от.forEach(function (x) { links.push({ kind: 'parent', from: [x], to: c }); });
+      });
+    });
+
+    var рядов = (maxGen - minGen) * LEVEL;
+    return {
+      cards: cards, links: links, map: placed,
+      w: PAD * 2 + (horiz ? рядов + CW : maxX),
+      h: PAD * 2 + (horiz ? maxX : рядов + CH)
+    };
+  };
+
   /* ---------------- остальные ветви ----------------
      В дереве почти всегда есть родня, не связанная с главной ветвью ни
      одной линией: вторая фамилия, семья свата, однофамильцы из архива.
@@ -3486,9 +3720,12 @@ table.data thead th{
 
   Tree.prototype.compute = function () {
     var p = S.prefs || {};
-    // человек сам задал, сколько колен показывать — остальное не дорисовываем
+    // человек сам задал, сколько колен показывать — значит, рисуем ветвь
     var ограничено = (+p.genUp > 0) || (+p.genDown > 0);
-    var res = this.mode === 'butterfly' ? this.computeButterfly() : this.computeMain();
+    var res;
+    if (this.mode === 'butterfly') res = this.computeButterfly();
+    else if (ограничено) res = this.computeMain();
+    else res = this.computeAll();
     if (!ограничено) res = this.addBranches(res);
     return addLoose(res, !ограничено);
   };
@@ -8464,6 +8701,10 @@ table.data thead th{
   Sheet.prototype.openNow = function (id) {
     this.pending = [];
     this.personId = id;
+    /* Карточка всегда открывается на просмотр. Правка — отдельным
+       нажатием: так нельзя случайно стереть то, что набиралось годами,
+       и ничего лишнего не мешает просто читать. */
+    this.edit = false;
     this.el.hidden = false;
     this.render();
     if (this.onOpen) this.onOpen(id);
@@ -8539,6 +8780,10 @@ table.data thead th{
       '<button class="btn btn-sm" data-act="focus">В центр дерева</button>' +
       '<button class="btn btn-sm" data-act="addRel">+ Родственник</button>' +
       '</div></div>' +
+      '<button class="icon-btn edit-sw" data-act="toggleEdit" title="' +
+      (this.edit ? 'Закончить правку' : 'Изменить карточку') + '" aria-label="' +
+      (this.edit ? 'Закончить правку' : 'Изменить карточку') + '">' +
+      I(this.edit ? 'check' : 'pencil') + '</button>' +
       '<button class="icon-btn" data-act="close" title="Закрыть" aria-label="Закрыть">' + I('close') + '</button>' +
       '</div>' +
       '<div class="sheet-tabs" role="tablist">' +
@@ -8555,6 +8800,7 @@ table.data thead th{
       '<button class="btn btn-sm btn-primary" data-act="commit">Сохранить</button>' +
       '</div>' +
       '<div class="sheet-grip" id="shGrip" title="Потянуть, чтобы сделать шире"></div>';
+    this.el.classList.toggle('is-view', !this.edit);
     this.applyWidth();
     this.bindGrip();
     this.renderHead();
@@ -8629,10 +8875,47 @@ table.data thead th{
     var body = this.el.querySelector('#shBody');
     body.innerHTML = this.views[this.tab].call(this, p);
     this.after[this.tab] && this.after[this.tab].call(this, p, body);
+    this.lockFields(body);
     var self = this;
     this.el.querySelectorAll('[data-act="tab"]').forEach(function (b) {
       b.setAttribute('aria-selected', b.dataset.tab === self.tab ? 'true' : 'false');
     });
+  };
+
+  /** Просмотр: поля только читаются. Галочки и списки выключаем,
+      строки ввода делаем неизменяемыми — щелчок по ним ничего не портит. */
+  Sheet.prototype.lockFields = function (root) {
+    var view = !this.edit;
+    root = root || this.el;
+    root.querySelectorAll('input, textarea').forEach(function (el) {
+      if (el.type === 'checkbox' || el.type === 'radio') el.disabled = view;
+      else el.readOnly = view;
+    });
+    root.querySelectorAll('select').forEach(function (el) { el.disabled = view; });
+    if (!view) return;
+    /* В просмотре дата читается словами: «5 мая 1991», а не окошком с
+       подсказкой mm/dd/yyyy. Пустые места помечаем прочерком, чтобы было
+       видно — здесь ничего не записано, а не просто пусто. */
+    root.querySelectorAll('input[type=date]').forEach(function (el) {
+      var v = el.value;
+      el.type = 'text';
+      el.value = v ? humanDate(v) : '';
+    });
+    root.querySelectorAll('input, textarea').forEach(function (el) {
+      if (el.type !== 'checkbox' && el.type !== 'radio' && !el.value) el.placeholder = '—';
+    });
+  };
+
+  /** Переключение «смотрю» ↔ «правлю». Несохранённое не теряем. */
+  Sheet.prototype.toggleEdit = function () {
+    var self = this;
+    if (this.edit) {
+      // выходим из правки — сперва решаем судьбу несохранённого
+      this.guard(function () { self.edit = false; self.render(); });
+      return;
+    }
+    this.edit = true;
+    this.render();
   };
 
   var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн',
@@ -9050,6 +9333,7 @@ table.data thead th{
   /* --------- действия --------- */
   Sheet.prototype.actions = {
     close: function () { this.close(); },
+    toggleEdit: function () { this.toggleEdit(); },
     commit: function () { this.commit(); },
     discard: function () { this.discard(); },
     tab: function (btn) {
@@ -9742,7 +10026,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '23', BUILD_DATE = '1 декабря 2026';
+  var BUILD = '24', BUILD_DATE = '1 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
