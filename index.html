@@ -232,7 +232,32 @@ a { color: var(--accent); }
   padding: 9px 14px; font-size: var(--tab-size); white-space: nowrap;
   border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 6px;
 }
-.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 700; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--tab-bg, var(--accent)); font-weight: 700; }
+
+/* Объёмные вкладки: выбранная приподнята и окрашена, остальные —
+   полупрозрачные и бесцветные, как стопка карточек за ней. */
+body.tabs-3d .tabs { gap: 3px; padding-top: 5px; align-items: flex-end; }
+body.tabs-3d .tabs button {
+  border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: color-mix(in srgb, var(--neutral) 55%, transparent);
+  color: color-mix(in srgb, var(--tab-fg, var(--ink)) 60%, transparent);
+  box-shadow: inset 0 -6px 10px -8px rgba(0,0,0,.35);
+  padding: 7px 14px 8px;
+  transition: transform .12s, background .12s;
+}
+body.tabs-3d .tabs button:hover { background: color-mix(in srgb, var(--neutral) 85%, transparent); }
+body.tabs-3d .tabs button[aria-selected="true"] {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--tab-bg, var(--accent)) 92%, #fff) 0%,
+    var(--tab-bg, var(--accent)) 100%);
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--tab-bg, var(--accent)) 70%, #000);
+  box-shadow: 0 -2px 6px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.45);
+  transform: translateY(-2px);
+  padding-bottom: 10px;
+}
+body.tabs-3d .tabs button[aria-selected="true"] .ico { color: var(--accent-ink); }
 .tabs .tab-add { color: var(--ink-faint); font-size: 16px; padding-inline: 10px; }
 .tabs .tab-close { font-size: 12px; opacity: .5; }
 
@@ -251,6 +276,9 @@ a { color: var(--accent); }
   position: absolute; inset: 0; overflow: hidden; touch-action: none;
   background: var(--tree-bg);
   cursor: grab;
+  /* Протаскивание полотна больше не выделяет имена синим: при перетаскивании
+     мышь проходит по эскизам, и браузер принимал это за выделение текста. */
+  user-select: none; -webkit-user-select: none;
 }
 /* своя картинка под деревом; приглушается слоем цвета сверху */
 #treeBgImage {
@@ -258,6 +286,8 @@ a { color: var(--accent); }
   background-position: center; background-repeat: no-repeat;
   background-size: cover;
 }
+/* ползунок размера: картинку просто приближаем, пропорции не портятся */
+#treeBgImage { transform: scale(var(--tree-img-scale, 1)); transform-origin: center; }
 #treeBgImage.tile { background-repeat: repeat; background-size: auto; }
 #treeBgImage::after {
   content: ""; position: absolute; inset: 0;
@@ -276,7 +306,7 @@ a { color: var(--accent); }
    здесь нельзя: он превратил бы дуги в лесенку. Чёткость держится на целых
    координатах и чётной толщине штриха. */
 .lnk-parent, .lnk-couple {
-  fill: none; stroke: var(--line-tree); stroke-width: 2;
+  fill: none; stroke: var(--line-tree); stroke-width: var(--line-w, 2);
   stroke-linecap: round; stroke-linejoin: round;
 }
 
@@ -298,7 +328,9 @@ a { color: var(--accent); }
   border-color: var(--female-edge);
 }
 /* раскрыта карточка этого человека — пометка снимается при закрытии */
-.node.is-open { outline: 2px solid var(--accent); outline-offset: 1px; }
+.node.is-open { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
+/* человек без единой связи: в дереве ему не за что зацепиться */
+.node.is-loose { border-style: dashed; opacity: .85; }
 
 /* Траурная лента: человека нет в живых. Лежит на верхнем левом углу
    фотокарточки под 45°, обрезается её же формой — поэтому видна и при
@@ -310,10 +342,16 @@ a { color: var(--accent); }
 .sheet-ph .mourn-corner {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
   pointer-events: none; z-index: 3;
+  /* Тонкая светлая кромка по краям полосы: на тёмной фотографии чёрная
+     лента иначе сливается с кадром и её не видно. */
   background: linear-gradient(135deg,
     transparent 0 var(--mourn-gap, 0px),
-    var(--mourn) var(--mourn-gap, 0px),
-    var(--mourn) calc(var(--mourn-gap, 0px) + var(--mourn-w, 14px)),
+    var(--mourn-edge, rgba(255,255,255,.75)) var(--mourn-gap, 0px),
+    var(--mourn-edge, rgba(255,255,255,.75)) calc(var(--mourn-gap, 0px) + 1px),
+    var(--mourn) calc(var(--mourn-gap, 0px) + 1px),
+    var(--mourn) calc(var(--mourn-gap, 0px) + var(--mourn-w, 14px) - 1px),
+    var(--mourn-edge, rgba(255,255,255,.75)) calc(var(--mourn-gap, 0px) + var(--mourn-w, 14px) - 1px),
+    var(--mourn-edge, rgba(255,255,255,.75)) calc(var(--mourn-gap, 0px) + var(--mourn-w, 14px)),
     transparent calc(var(--mourn-gap, 0px) + var(--mourn-w, 14px)));
 }
 /* Если фотокарточка отключена, лента ложится на угол самого эскиза. */
@@ -340,6 +378,43 @@ a { color: var(--accent); }
 .node-name { font-weight: 700; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .node-years { color: var(--ink-soft); font-family: var(--font-data); margin-top: 2px; }
 .node-lock { position: absolute; top: 2px; right: 3px; line-height: 0; opacity: .65; }
+/* бывшие супруги: кружки у левого верхнего угла эскиза */
+.ex-dock { position: absolute; left: -8px; top: -14px; display: flex; gap: 3px; z-index: 4; }
+.ex-dot {
+  width: 22px; height: 22px; border-radius: 50%; padding: 0; line-height: 0;
+  border: 2px solid var(--paper-2); background: var(--neutral) center/cover no-repeat;
+  color: var(--ink-faint); display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3); opacity: .9;
+}
+.ex-dot:hover { opacity: 1; transform: scale(1.12); }
+.ex-dot .ico { width: 14px; height: 14px; }
+.ex-dot.sex-m { background-color: var(--male); }
+.ex-dot.sex-f { background-color: var(--female); }
+.ex-pop {
+  position: fixed; z-index: 220; width: min(280px, 90vw); padding: 11px 13px;
+  background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.ex-pop .ex-name { font-family: var(--font-display); font-weight: 700; }
+.ex-pop .ex-sub { font-size: 12px; color: var(--ink-soft); margin-top: 3px; }
+
+/* шарики в день рождения — над правым верхним углом эскиза */
+.node-balloons {
+  position: absolute; right: -6px; top: -16px; z-index: 4; line-height: 0;
+  color: var(--bad); pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.25));
+  animation: balloon-float 2.6s ease-in-out infinite;
+}
+.node-balloons .ico { width: 26px; height: 26px; }
+@keyframes balloon-float { 50% { transform: translateY(-3px) rotate(-3deg); } }
+/* отмеченный человек: подсветка держится, мигание — три раза */
+.node.is-marked { outline: 3px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
+.node.is-blink { animation: node-blink .5s steps(1, end) 3; }
+@keyframes node-blink { 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) {
+  .node-balloons { animation: none; }
+  .node.is-blink { animation: none; }
+}
 .node-plus {
   position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%);
   width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--good);
@@ -507,15 +582,17 @@ label.inline { cursor: pointer; }
 }
 /* настройки шире: иначе ползунки и образец тесно жмутся друг к другу */
 .modal.wide { width: min(880px, 100%); max-height: 92vh; }
-/* вкладки настроек закреплены, прокручивается только содержимое */
-.modal.wide .modal-body {
+/* вкладки настроек закреплены, прокручивается только содержимое.
+   Раньше это правило действовало на все широкие окна подряд, и в «Откате
+   изменений» пропадала прокрутка: список обрезался нижним краем. */
+.modal.settings .modal-body {
   padding: 0; display: flex; flex-direction: column; overflow: hidden; min-height: 0;
 }
-.modal.wide #setTabs {
+.modal.settings #setTabs {
   flex: 0 0 auto; margin: 0; padding: 0 15px;
   border-bottom: 1px solid var(--line); background: var(--paper-2);
 }
-.modal.wide #setBody {
+.modal.settings #setBody {
   flex: 1 1 auto; overflow: auto; min-height: 0;
   padding: 0 15px 15px;
 }
@@ -608,6 +685,15 @@ label.inline { cursor: pointer; }
 .map-pin.birth { background: var(--good); }
 .map-pin.death { background: var(--ink-soft); }
 .map-pin.event { background: var(--warn); }
+.map-pin.home { background: var(--accent); }
+.map-filter { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 10px; }
+/* полоса выбора над картой во вкладке */
+.map-filter-bar {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 6;
+  padding: 8px 12px; background: color-mix(in srgb, var(--paper-2) 92%, transparent);
+  border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 16px;
+}
+#pane-map #mapCanvas { position: absolute; inset: 44px 0 0 0; width: auto; height: auto; }
 .map-attr {
   position: absolute; right: 4px; bottom: 2px; font-size: 10px;
   background: rgba(255,255,255,.8); color: #333; padding: 1px 5px; border-radius: 4px;
@@ -825,6 +911,13 @@ table.data th { font-size: 11px; text-transform: uppercase; letter-spacing: .06e
   background: linear-gradient(var(--paper-2), transparent);
   pointer-events: none;
 }
+/* растянутое окно: во весь экран, без полей */
+.modal.full {
+  width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh;
+  border-radius: 0; border: 0;
+}
+.modal-back:has(> .modal.full) { padding: 0; }
+
 @media (min-width: 900px) {
   .modal.wide .set-grid-2 {
     display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start;
@@ -1008,6 +1101,19 @@ tr.file-row.is-sel { background: color-mix(in srgb, var(--accent) 14%, transpare
   padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
   background: rgba(0,0,0,.5); font-size: 12px; font-family: var(--font-data);
 }
+/* рамки узнанных лиц поверх снимка */
+.vw-faces { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.vw-face {
+  position: fixed; border: 2px solid var(--good); border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.45);
+}
+.vw-face.unknown { border-color: var(--warn); }
+.vw-face.unknown b { background: var(--warn); }
+.vw-face b {
+  position: absolute; left: -2px; top: -20px; font-size: 11px; font-weight: 700;
+  padding: 1px 6px; border-radius: 5px; background: var(--good); color: #fff;
+  white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+}
 .vw-info {
   position: absolute; right: 0; top: 52px; bottom: 44px; width: min(340px, 86vw); z-index: 4;
   background: rgba(20,18,16,.96); border-left: 1px solid rgba(255,255,255,.12);
@@ -1082,6 +1188,45 @@ tr.file-row.is-sel { background: color-mix(in srgb, var(--accent) 14%, transpare
 .ev-place .ico { width: 13px; height: 13px; flex: 0 0 auto; color: var(--ink-faint); }
 .ev-lock { color: var(--warn); line-height: 0; align-self: center; }
 .ev-lock .ico { width: 14px; height: 14px; }
+
+/* ---------- спокойный просмотр записи и события ---------- */
+.view-card { display: flex; flex-direction: column; gap: 10px; }
+.view-main { font-size: 18px; font-family: var(--font-display); overflow-wrap: anywhere; }
+.view-when { font-family: var(--font-data); color: var(--ink-soft); font-size: 13px; }
+.view-row { display: flex; align-items: center; gap: 7px; color: var(--ink-soft); font-size: 13px; }
+.view-row .ico { width: 15px; height: 15px; flex: 0 0 auto; }
+.view-note { line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fld-row { cursor: pointer; }
+.fld-row:hover { background: var(--neutral); }
+.fld-val { overflow-wrap: anywhere; }
+.ev-range { color: var(--ink-faint); font-weight: 400; }
+
+/* ---------- вкладка «Факты» ---------- */
+.facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fact {
+  display: flex; gap: 12px; padding: 10px 2px 10px 14px; position: relative;
+  border-left: 2px solid var(--line);
+}
+.fact::before {
+  content: ""; position: absolute; left: -5px; top: 15px;
+  width: 8px; height: 8px; border-radius: 50%; background: var(--line-tree);
+}
+.fact-birth::before { background: var(--good); }
+.fact-death::before { background: var(--mourn); }
+.fact[data-act] { cursor: pointer; border-radius: 0 9px 9px 0; }
+.fact[data-act]:hover { background: var(--neutral); }
+.fact-when {
+  flex: 0 0 auto; width: 130px; font-family: var(--font-data);
+  font-size: 12px; color: var(--ink-soft); padding-top: 2px;
+}
+.fact-what { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fact-where, .fact-note { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.fact-where { display: inline-flex; align-items: center; gap: 5px; }
+.fact-where .ico { width: 13px; height: 13px; color: var(--ink-faint); }
+@media (max-width: 560px) {
+  .fact { flex-direction: column; gap: 3px; }
+  .fact-when { width: auto; }
+}
 
 /* ---------- отбор по людям в галерее ---------- */
 .people-bar { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
@@ -1165,30 +1310,46 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 .cal-grid {
   display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 18px;
 }
+/* Все ячейки одного размера: раньше высота зависела от того, сколько
+   в ячейке отмечено дат, и сетка шла ступеньками. */
+.cal-grid .cal-cell { height: var(--cal-cell, 86px); min-height: 0; overflow: hidden; }
 .cal-wd {
   font-size: 11px; color: var(--ink-faint); text-align: center; padding: 2px 0;
   text-transform: uppercase; letter-spacing: .04em;
 }
 .cal-cell {
-  min-height: 74px; border: 1px solid var(--line); border-radius: 9px;
-  background: var(--paper-2); padding: 4px 5px; display: flex; flex-direction: column; gap: 2px;
+  min-height: 74px;
+  border: var(--cal-bw, 1px) solid var(--cal-bd, var(--line)); border-radius: 9px;
+  background: var(--cal-bg, var(--paper-2));
+  padding: 4px 5px; display: flex; flex-direction: column; gap: 2px;
 }
 .cal-cell.empty { border: 0; background: transparent; }
 .cal-cell.has { cursor: pointer; }
 .cal-cell.has:hover { background: var(--neutral); }
 .cal-cell.is-today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.cal-num { font-family: var(--font-data); font-size: 12px; color: var(--ink-soft); }
+.cal-num { font-family: var(--font-data); font-size: var(--cal-num, 12px); color: var(--cal-fg, var(--ink-soft)); }
 .cal-cell.is-today .cal-num { color: var(--accent); font-weight: 700; }
 .cal-mark {
-  font-size: 10px; line-height: 1.25; padding: 1px 4px; border-radius: 5px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  background: var(--neutral); color: var(--ink-soft);
+  font-size: var(--cal-font, 10px); line-height: 1.15; padding: 1px 4px; border-radius: 5px;
+  overflow: hidden; background: var(--neutral); color: var(--cal-fg, var(--ink-soft));
+  display: flex; flex-direction: column; min-width: 0;
 }
+/* фамилия сверху, имя под ней */
+.cal-mark b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-mark i { font-style: normal; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-mark.birth { background: color-mix(in srgb, var(--good) 20%, transparent); color: var(--good); }
 .cal-mark.wedding { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .cal-mark.memory { background: color-mix(in srgb, var(--ink-soft) 16%, transparent); }
 .cal-mark.event { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
 .cal-more { font-size: 10px; color: var(--ink-faint); }
+/* настройки календаря — внизу, свёрнуты */
+.cal-opts { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+.cal-opts summary { cursor: pointer; font-size: 13px; color: var(--ink-soft); padding: 4px 0; }
+.cal-opts summary:hover { color: var(--ink); }
+.cal-opts-body { padding-top: 8px; }
+.cal-kind-row { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.cal-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.cal-bell { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-faint); }
 .cal-day[data-person] { cursor: pointer; }
 .cal-day[data-person]:hover { background: var(--neutral); }
 @media (max-width: 700px) {
@@ -1277,6 +1438,12 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 .fe-cut { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 8px; background: var(--neutral); }
 .fe-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
 .fe-main select { max-width: 280px; }
+.fe-pick { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.fe-find {
+  width: 150px; padding: 5px 8px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--paper); font-size: 13px;
+}
+.fe-find:focus { outline: none; border-color: var(--accent); }
 .fi-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .fi-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fi-sub { font-size: 11px; color: var(--ink-faint); }
@@ -1356,7 +1523,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     <section class="pane" id="pane-calendar"><div class="pane-scroll"></div></section>
     <section class="pane" id="pane-people"><div class="pane-scroll"></div></section>
     <section class="pane" id="pane-notes"><div class="pane-scroll"></div></section>
-    <section class="pane" id="pane-map"><div id="mapCanvas"></div></section>
+    <section class="pane" id="pane-map">
+      <div id="mapFilter" class="map-filter-bar"></div>
+      <div id="mapCanvas"></div>
+    </section>
   </main>
 </div>
 
@@ -1437,6 +1607,17 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
     plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
     minus: '<line x1="5" y1="12" x2="19" y2="12"/>',
+    phone: '<path d="M5 4h3.2l1.6 4-2 1.4a12 12 0 0 0 5.8 5.8l1.4-2 4 1.6V18a2 2 0 0 1-2.2 2A15 15 0 0 1 4 6.2 2 2 0 0 1 5 4z"/>',
+    mail: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><polyline points="3.6 7 12 13 20.4 7"/>',
+    link: '<path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 1 0-5.7-5.7L11.4 6.4"/>' +
+      '<path d="M14 10.5a4 4 0 0 0-5.7 0L5.5 13.3a4 4 0 1 0 5.7 5.7l1.4-1.4"/>',
+    pencil: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><line x1="14.5" y1="6.5" x2="17.5" y2="9.5"/>',
+    balloons: '<ellipse cx="8" cy="7" rx="4.2" ry="5" fill="currentColor" stroke="none" opacity=".85"/>' +
+      '<ellipse cx="15.5" cy="9" rx="3.6" ry="4.3" fill="currentColor" stroke="none" opacity=".55"/>' +
+      '<path d="M8 12.2c.6 2.4-1.2 3.4-.6 5.6" fill="none"/>' +
+      '<path d="M15.5 13.4c.5 2-1 2.8-.5 4.6" fill="none"/>',
+    minimize: '<polyline points="3 9 9 9 9 3"/><polyline points="21 15 15 15 15 21"/>' +
+      '<line x1="9" y1="9" x2="3.5" y2="3.5"/><line x1="15" y1="15" x2="20.5" y2="20.5"/>',
     expand: '<polyline points="9 3 3 3 3 9"/><polyline points="15 21 21 21 21 15"/>' +
       '<line x1="3" y1="3" x2="10" y2="10"/><line x1="21" y1="21" x2="14" y2="14"/>',
     trash: '<polyline points="4 7 20 7"/><path d="M9 7V4.5h6V7"/>' +
@@ -1645,6 +1826,54 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
      пересчитываются по-новому. Список пользователей едет вместе с деревом,
      поэтому свёртка должна быть дорогой для подбора. */
   var KDF_ITERS = 210000;
+
+  /** Отчество по имени отца. Правил в русском языке немного, а исключений
+      ровно столько, что их проще перечислить. Программа только предлагает:
+      отчество остаётся обычным полем, его всегда можно переписать. */
+  var PATR = {
+    'пётр': 'Петр', 'петр': 'Петр', 'павел': 'Павл', 'лев': 'Льв', 'михаил': 'Михайл',
+    'гавриил': 'Гаврил'
+  };
+  var PATR_ICH = {
+    'илья': ['Ильич', 'Ильинична'], 'никита': ['Никитич', 'Никитична'],
+    'лука': ['Лукич', 'Лукинична'], 'фома': ['Фомич', 'Фоминична'],
+    'кузьма': ['Кузьмич', 'Кузьминична'], 'савва': ['Саввич', 'Саввична'],
+    'сила': ['Силич', 'Силична'], 'фока': ['Фокич', 'Фокична'],
+    'яков': ['Яковлевич', 'Яковлевна']
+  };
+  function patronymicFrom(fatherGiven, sex) {
+    var n = String(fatherGiven || '').trim();
+    if (!n) return '';
+    var low = n.toLowerCase();
+    var ж = sex === 'F';
+    if (PATR_ICH[low]) return PATR_ICH[low][ж ? 1 : 0];
+    if (PATR[low]) return PATR[low] + (ж ? 'овна' : 'ович');
+    var last = low.slice(-1);
+    // Сергей, Андрей, Николай, Валерий → Сергеевич, Валерьевич
+    if (last === 'й') {
+      var base = n.slice(0, -1);
+      if (/и$/.test(base)) return base.slice(0, -1) + (ж ? 'ьевна' : 'ьевич');
+      return base + (ж ? 'евна' : 'евич');
+    }
+    // Игорь, Лазарь → Игоревич
+    if (last === 'ь') return n.slice(0, -1) + (ж ? 'евна' : 'евич');
+    // имена на -а/-я без своего правила отчество дают редко — не угадываем
+    if (last === 'а' || last === 'я') return '';
+    if ('аеёиоуыэюя'.indexOf(last) >= 0) return '';
+    return n + (ж ? 'овна' : 'ович');
+  }
+
+  /** По дате рождения, старшие слева. У кого даты нет — в конце,
+      в том порядке, в каком были записаны. */
+  function byBirth(list) {
+    return list.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) {
+      var da = (a.p.birth || {}).date || '', db = (b.p.birth || {}).date || '';
+      if (da && db) return da < db ? -1 : da > db ? 1 : a.i - b.i;
+      if (da) return -1;
+      if (db) return 1;
+      return a.i - b.i;
+    }).map(function (x) { return x.p; });
+  }
 
   function hashPassword(password, saltB64, iters) {
     saltB64 = saltB64 || bytesToB64(crypto.getRandomValues(new Uint8Array(16)));
@@ -1890,6 +2119,26 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         homeDates: true,        // окошки ближайших дат на главном экране
         sheetWidth: 370,       // ширина карточки человека
         filesView: 'tiles',    // вид списка файлов
+        cal: {                 // вид сетки календаря
+          cell: 86,            // размер ячейки, px
+          bg: '',              // цвет ячейки
+          border: '',          // цвет рамки
+          borderW: 1,          // толщина рамки
+          fg: '',              // цвет подписей
+          font: 10,            // размер подписей
+          num: 12              // размер числа
+        },
+        lineColor: '',         // цвет линий связи; пусто — как было задумано
+        lineWidth: 2,          // толщина линий связи
+        bend: 0,               // скругление поворотов линий, px
+        tabBg: '',             // цвет активной вкладки; пусто — цвет выделения
+        tabFg: '',             // цвет текста вкладок
+        tabs3d: true,          // объёмные вкладки
+        focusRing: '',         // рамка вокруг выбранного человека
+        mournEdge: true,       // светлая кромка у траурной полосы
+        birthBalloons: true,   // шарики ко дню рождения живых
+        fullModals: false,     // широкие окна — во весь экран
+        treeImageZoom: 100,    // размер фоновой картинки, %
         tileSize: 132,         // размер эскизов в плитках
         faceFast: false,       // узнавание лиц: быстро (лёгкая модель) или точно
         nameOrder: 'given-first'   // given-first: Иван Петров · surname-first: Петров Иван
@@ -2042,7 +2291,28 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       this.spouseFamilies(id).forEach(function (f) {
         f.children.forEach(function (c) { if (out.indexOf(c) < 0) out.push(c); });
       });
-      return out.map(function (c) { return self.person(c); }).filter(Boolean);
+      return byBirth(out.map(function (c) { return self.person(c); }).filter(Boolean));
+    },
+    /** Супруги с пометкой, в браке они сейчас или это бывшие. */
+    spouseLinks: function (id) {
+      var self = this, out = [];
+      this.spouseFamilies(id).forEach(function (f) {
+        var other = f.husb === id ? f.wife : f.husb;
+        if (!other) return;
+        var p = self.person(other);
+        if (!p) return;
+        out.push({ person: p, family: f, former: !!f.divorced });
+      });
+      return out;
+    },
+    /** Только нынешние супруги — их и рисуем рядом в дереве. */
+    currentSpouses: function (id) {
+      return this.spouseLinks(id).filter(function (x) { return !x.former; })
+        .map(function (x) { return x.person; });
+    },
+    formerSpouses: function (id) {
+      return this.spouseLinks(id).filter(function (x) { return x.former; })
+        .map(function (x) { return x.person; });
     },
     spousesOf: function (id) {
       var self = this, out = [];
@@ -2291,10 +2561,18 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       if (!this.canSee(m.acl)) return Promise.resolve(null);
       return this.rawBlob(id).then(function (b) {
         if (!b) return null;
-        if (!m.encrypted) return URL.createObjectURL(b);
-        return decryptBlob(b, m.mime).then(function (d) { return URL.createObjectURL(d); })
-          .catch(function () { return null; });
+        if (m.encrypted) {
+          return decryptBlob(b, m.mime).then(function (d) { return готово(d); })
+            .catch(function () { return null; });
+        }
+        return готово(b);
       });
+      /* Снимки с айфона браузер не открывает — раскодируем их сами, и дальше
+         всё остальное (эскизы, просмотр, лица) работает как с обычным JPEG. */
+      function готово(b) {
+        if (!(global.Heic && global.Heic.is(m.name || b))) return URL.createObjectURL(b);
+        return global.Heic.url(id, b).catch(function () { return URL.createObjectURL(b); });
+      }
     },
     /** Ссылка на файл, который лежит в корзине: его записи в описи уже нет,
         поэтому обычный mediaURL о нём ничего не знает. */
@@ -2516,20 +2794,36 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       });
       var allow = (this.prefs && this.prefs.calShow) || null;
       if (allow) out = out.filter(function (e) { return allow[e.kind] !== false; });
+      /* Одна и та же дата не должна напоминать о себе дважды. Повторы
+         появляются, когда в карточке два одинаковых события — например,
+         после слияния деревьев. */
+      var seen = {};
+      out = out.filter(function (e) {
+        var k = e.person.id + '|' + e.kind + '|' + e.date.toDateString() + '|' + (e.title || '');
+        if (seen[k]) return false;
+        seen[k] = 1;
+        return true;
+      });
       return out.sort(function (a, b) { return a.in - b.in; });
     },
 
     /* --- точки для карты --- */
     places: function () {
       var self = this, out = [];
-      function add(p, kind, obj) {
+      function add(p, kind, obj, title) {
         if (!obj || obj.lat == null || obj.lng == null) return;
-        out.push({ person: p, kind: kind, lat: +obj.lat, lng: +obj.lng, place: obj.place || '', date: obj.date || '' });
+        out.push({ person: p, kind: kind, title: title || '', lat: +obj.lat, lng: +obj.lng,
+                   place: obj.place || '', date: obj.date || '' });
       }
       this.persons().forEach(function (p) {
         add(p, 'birth', p.birth);
         add(p, 'death', p.death);
-        (p.events || []).forEach(function (e) { if (self.canSee(e.acl)) add(p, e.type || 'event', e); });
+        (p.events || []).forEach(function (e) { if (self.canSee(e.acl)) add(p, 'event', e, e.type); });
+        // адрес проживания из «Контактов» — такая же точка на карте
+        (p.fields || []).forEach(function (f) {
+          if (f.type !== 'addr' || !self.canSee(f.acl)) return;
+          add(p, 'home', { lat: f.lat, lng: f.lng, place: f.value || f.label || '' });
+        });
       });
       return out;
     }
@@ -2589,6 +2883,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     encryptText: encryptText, decryptText: decryptText,
     encryptBlob: encryptBlob, decryptBlob: decryptBlob,
     blobPut: blobPut, blobGet: blobGet, blobDel: blobDel,
+    patronymicFrom: patronymicFrom,
     newPerson: newPerson, newFamily: newFamily, emptyTree: emptyTree,
     defaultSync: defaultSync,
     bytesToB64: bytesToB64, b64ToBytes: b64ToBytes
@@ -2681,7 +2976,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     var mother = parents.filter(function (p) { return p !== father; })[0] || null;
 
     /* ---- супруги фокуса справа ---- */
-    var mates = S.spousesOf(focus.id).filter(function (x) { return !used[x.id]; });
+    /* Бывших супругов в ряд не ставим: они уводят в чужую ветку и путают
+       линии. Их показывает маленький значок на эскизе, а общие дети
+       остаются в дереве как были. */
+    var mates = S.currentSpouses(focus.id).filter(function (x) { return !used[x.id]; });
     mates.forEach(function (m) { used[m.id] = 1; });
     var mateRight = CW / 2;                       // правый край занятого фокусом и супругами
     if (mates.length) mateRight = CW / 2 + 14 + (mates.length - 1) * MATE + CW;
@@ -2726,7 +3024,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     /* ---- потомки вниз, тем же алгоритмом ---- */
     function unitOf(pid) {
       var u = [pid];
-      S.spousesOf(pid).forEach(function (sp) {
+      S.currentSpouses(pid).forEach(function (sp) {
         if (u.indexOf(sp.id) < 0 && !used[sp.id]) u.push(sp.id);
       });
       return u;
@@ -2806,11 +3104,11 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       c.x = Math.round(c.x - minX + PAD);
       c.y = Math.round(c.y - minY + PAD);
     });
-    return {
+    return addLoose({
       cards: cards, links: links, map: placed,
       w: (maxX - minX) + PAD * 2, h: (maxY - minY) + PAD * 2,
       butterfly: true
-    };
+    });
   };
 
   /* ---------------- укладка по контурам ----------------
@@ -2861,6 +3159,35 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     (node.kids || []).forEach(function (k) { placeTree(k, x + k.rel, out); });
   }
 
+  /** Люди без единой связи. В дереве им не за что зацепиться, и раньше они
+      были видны только в списке персон — человек считал, что они пропали.
+      Кладём их отдельным рядом внизу, пунктиром: видно, что они есть,
+      и видно, что родня им ещё не прописана. */
+  function addLoose(res) {
+    var prefs = S.prefs, CW = prefs.card.w, CH = prefs.card.h;
+    var loose = S.persons().filter(function (p) {
+      return !res.map[p.id] && !S.parentsOf(p.id).length &&
+             !S.spousesOf(p.id).length && !S.childrenOf(p.id).length;
+    });
+    if (!loose.length) return res;
+    var GAP = 20;
+    var perRow = Math.max(3, Math.floor((res.w - 120) / (CW + GAP)) || 3);
+    var y0 = res.h + 30;
+    loose.forEach(function (p, i) {
+      var row = Math.floor(i / perRow), col = i % perRow;
+      var c = {
+        id: p.id, person: p, role: 'loose',
+        x: 60 + col * (CW + GAP), y: y0 + row * (CH + GAP), w: CW, h: CH
+      };
+      res.cards.push(c);
+      res.map[p.id] = c;
+    });
+    var rows = Math.floor((loose.length - 1) / perRow) + 1;
+    res.h = y0 + rows * (CH + GAP) + 40;
+    res.w = Math.max(res.w, 60 + Math.min(loose.length, perRow) * (CW + GAP) + 60);
+    return res;
+  }
+
   Tree.prototype.compute = function () {
     if (this.mode === 'butterfly') return this.computeButterfly();
     var self = this, prefs = S.prefs;
@@ -2896,7 +3223,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     }
     function unitOf(pid) {
       var u = [pid];
-      S.spousesOf(pid).forEach(function (sp) {
+      S.currentSpouses(pid).forEach(function (sp) {
         if (u.indexOf(sp.id) < 0 && !used[sp.id]) u.push(sp.id);
       });
       return u;
@@ -3014,7 +3341,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     var w = PAD * 2 + (mode === 'horizontal' ? (maxGen - minGen) * LEVEL + CW : (maxPos - minPos) + CW);
     var h = PAD * 2 + (mode === 'horizontal' ? (maxPos - minPos) + CH : (maxGen - minGen) * LEVEL + CH);
 
-    return { cards: cards, links: links, w: w, h: h, map: placed };
+    return addLoose({ cards: cards, links: links, w: w, h: h, map: placed });
   };
 
   /* Пути связей строятся в одном месте: и для экрана, и для выгрузки в файл.
@@ -3030,7 +3357,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
     /* Ломаная со скруглёнными поворотами. Углы срезаются дугой, радиус
        уменьшается сам, если колено короткое, — иначе дуга съела бы весь отрезок. */
-    var BEND = 10;
+    /* Радиус скруглений на поворотах линий. Прямой угол читается как чертёж
+       и не «размывает» ответвления, поэтому по умолчанию ноль; кому нравятся
+       мягкие линии — ползунок в Настройках → Дерево. */
+    var BEND = Math.max(0, +((S.prefs || {}).bend) || 0);
     function poly(pts) {
       var p = pts.map(function (o) { return { x: q(o.x), y: q(o.y) }; });
       if (p.length < 2) return '';
@@ -3171,13 +3501,23 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     return !!(p && ((p.death && p.death.date) || p.living === false));
   }
 
+  function isBirthdayToday(p) {
+    var d = (p.birth || {}).date || '';
+    var m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return false;
+    var t = new Date();
+    return +m[2] === t.getMonth() + 1 && +m[3] === t.getDate();
+  }
+
   Tree.prototype.cardEl = function (c) {
     var self = this, p = c.person, prefs = S.prefs;
     var el = document.createElement('div');
     var radius = prefs.card.shape === 'circle' ? Math.round(c.h / 2) : prefs.card.radius;
     el.className = 'node sex-' + (p.sex || 'U').toLowerCase() +
       (p.id === this.openId ? ' is-open' : '') +
+      (c.role === 'loose' ? ' is-loose' : '') +
       (isGone(p) ? ' is-gone' : '');
+    if (c.role === 'loose') el.title = 'Родня пока не указана — человек не связан с деревом';
     el.style.left = c.x + 'px';
     el.style.top = c.y + 'px';
     el.style.width = c.w + 'px';
@@ -3202,12 +3542,48 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         'px;font-weight:' + (prefs.card.dateWeight || 400) + '">' + esc(S.years(p)) + '</div>';
     }
     html += '</div>';
+    /* Шарики: сегодня у человека день рождения. Только у живых — у тех,
+       кого нет, сегодняшняя дата это годовщина памяти, а не праздник. */
+    if (prefs.birthBalloons !== false && !gone && isBirthdayToday(p)) {
+      html += '<span class="node-balloons" title="Сегодня день рождения">' +
+        global.Icon('balloons') + '</span>';
+    }
     // без фотокарточки лента ложится на угол самого эскиза
     if (gone && !hasPhoto) html += '<span class="node-mourn" aria-hidden="true"></span>';
     if (p.acl && (p.acl.locked || p.acl.level !== 'public')) {
       html += '<span class="node-lock" title="Ограниченный доступ">' + global.Icon('lock') + '</span>';
     }
     el.innerHTML = html;
+
+    /* Бывшие супруги: маленькие кружки слева сверху. Нажатие раскрывает
+       карточку-подсказку — кто это, годы жизни и куда перейти. Сами они
+       в ряду не стоят, а общие дети остаются в дереве. */
+    var бывшие = S.formerSpouses(p.id);
+    if (бывшие.length) {
+      var dock = document.createElement('div');
+      dock.className = 'ex-dock';
+      dock.title = 'Бывший супруг или супруга';
+      бывшие.forEach(function (ex) {
+        var dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'ex-dot sex-' + (ex.sex || 'U').toLowerCase();
+        dot.innerHTML = global.Icon(ex.sex === 'F' ? 'personF' : 'personM');
+        dot.title = 'Бывш.: ' + S.fullName(ex);
+        dot.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.exCard(ex, dot);
+        });
+        if (prefs.showPhotos && ex.photo) {
+          S.mediaURL(ex.photo).then(function (url) {
+            if (!url) return;
+            dot.style.backgroundImage = 'url(' + url + ')';
+            dot.innerHTML = '';
+          });
+        }
+        dock.appendChild(dot);
+      });
+      el.appendChild(dock);
+    }
 
     // кнопка «добавить родственника»
     var plus = document.createElement('button');
@@ -3236,6 +3612,46 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
   };
 
   /* ---------------- масштаб и перетаскивание ---------------- */
+  /** Подсказка про бывшего супруга: кто это и что с ним связано. */
+  Tree.prototype.exCard = function (ex, near) {
+    var self = this;
+    var old = document.getElementById('exPop');
+    if (old) old.remove();
+    var дети = S.childrenOf(ex.id).filter(function (c) {
+      return S.parentsOf(c.id).some(function (x) { return x.id === self.openId || x.id === self.focusId; });
+    });
+    var pop = document.createElement('div');
+    pop.className = 'ex-pop';
+    pop.id = 'exPop';
+    pop.innerHTML = '<div class="ex-name">' + esc(S.fullName(ex)) + '</div>' +
+      '<div class="ex-sub">бывший супруг · ' + esc(S.years(ex) || 'годы неизвестны') + '</div>' +
+      (дети.length ? '<div class="ex-sub">общие дети: ' +
+        esc(дети.map(function (c) { return S.callName(c); }).join(', ')) + '</div>' : '') +
+      '<div class="btn-row">' +
+      '<button class="btn btn-sm" data-ex="open">Открыть карточку</button>' +
+      '<button class="btn btn-sm" data-ex="focus">Показать ветку</button></div>';
+    document.body.appendChild(pop);
+    var r = near.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
+    pop.style.top = (r.bottom + 6) + 'px';
+    pop.querySelector('[data-ex="open"]').addEventListener('click', function () {
+      pop.remove();
+      self.onSelect(ex.id);
+    });
+    pop.querySelector('[data-ex="focus"]').addEventListener('click', function () {
+      pop.remove();
+      self.setFocus(ex.id);
+    });
+    setTimeout(function () {
+      var close = function (e) {
+        if (pop.contains(e.target)) return;
+        pop.remove();
+        document.removeEventListener('click', close);
+      };
+      document.addEventListener('click', close);
+    }, 0);
+  };
+
   Tree.prototype.applyTransform = function () {
     var t = 'translate(' + this.tx + 'px,' + this.ty + 'px) scale(' + this.scale + ')';
     this.canvas.style.transform = t;
@@ -3296,6 +3712,21 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       перестраивалось от этого человека, будто нажали «в центр дерева».
       Человек шёл посмотреть день рождения, а возвращался к другому дереву.
       Теперь, если он уже нарисован, мы просто подвозим к нему полотно. */
+  /** Отметить человека, ничего не двигая: эскиз трижды мигает и остаётся
+      подсвеченным, пока не выберут другого. Раньше по клику из календаря
+      дерево перестраивалось от этого человека и уезжало с экрана. */
+  Tree.prototype.flash = function (id) {
+    var host = this.canvas || document.getElementById('treeCanvas');
+    if (!host) return;
+    host.querySelectorAll('.node.is-marked').forEach(function (n) {
+      n.classList.remove('is-marked', 'is-blink');
+    });
+    var el = host.querySelector('.node[data-id="' + id + '"]');
+    if (!el) { this.reveal(id); return; }
+    el.classList.add('is-marked', 'is-blink');
+    setTimeout(function () { el.classList.remove('is-blink'); }, 3000);
+  };
+
   Tree.prototype.reveal = function (id) {
     var есть = this.cards.some(function (c) { return c.id === id; });
     if (!есть) { this.setFocus(id); return; }
@@ -3631,6 +4062,115 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     var ids = Object.keys(tree.persons);
     tree.meta.rootId = ids[0] || null;
     return tree;
+  }
+
+  /** На что похож файл: GEDCOM, полная копия или простой список.
+      Раньше программа верила кнопке, на которую нажали: выгрузку GEDCOM,
+      выбранную кнопкой «Из текста», она разбирала построчно — и каждая
+      строка файла становилась отдельным «человеком». В дереве появлялись
+      сотни записей вида «1 NAME__RU …». */
+  function sniff(text) {
+    var head = String(text).slice(0, 4000);
+    if (/^\s*\{[\s\S]*"persons"/.test(head)) return 'json';
+    if (/^\s*0\s+HEAD/m.test(head)) return 'ged';
+    var lines = head.split(/\r?\n/).filter(function (l) { return l.trim(); }).slice(0, 40);
+    var ged = lines.filter(function (l) { return /^\s*\d+\s+(@\w+@\s+)?[A-Z_]{3,}/.test(l); }).length;
+    if (lines.length && ged / lines.length > 0.6) return 'ged';
+    return 'txt';
+  }
+
+  /** Записи, которые появились из неверно разобранного файла:
+      имя у них — строка GEDCOM, а не имя человека. */
+  function looksLikeJunk(p) {
+    var s = ((p.surname || '') + ' ' + (p.given || '')).trim();
+    if (!s) return false;
+    return /^\d+\s/.test(s) || /^@\w+@/.test(s) ||
+           /_UID|_CRC|_SIZE|_STOP|SITEID|TSRC|CTOR|FAMS|FAMC|INDI|GIVN|SURN|_PHOT|_RIN|TITL/.test(s);
+  }
+
+  /** Слияние: людей из второго дерева добавляем к первому, своих не трогаем.
+      Один и тот же человек узнаётся по фамилии, имени, отчеству и дате
+      рождения — у него только дополняются пустые поля. */
+  function mergeInto(tree, incoming) {
+    var key = function (p) {
+      return [(p.surname || ''), (p.given || ''), (p.patronymic || ''),
+              ((p.birth || {}).date || '')].join('|').toLowerCase().trim();
+    };
+    var mine = {};
+    Object.keys(tree.persons).forEach(function (id) {
+      var k = key(tree.persons[id]);
+      if (k.replace(/\|/g, '').trim()) mine[k] = id;
+    });
+
+    var map = {}, added = 0, joined = 0;
+    Object.keys(incoming.persons || {}).forEach(function (oldId) {
+      var p = incoming.persons[oldId];
+      if (looksLikeJunk(p)) return;
+      var k = key(p);
+      var hit = (p.surname && p.given && (p.birth || {}).date) ? mine[k] : null;
+      if (hit) {
+        map[oldId] = hit;
+        joined++;
+        var cur = tree.persons[hit];
+        ['note', 'maiden', 'sex'].forEach(function (f) { if (!cur[f] && p[f]) cur[f] = p[f]; });
+        ['birth', 'death'].forEach(function (f) {
+          if (!cur[f]) cur[f] = { date: '', place: '' };
+          if (p[f]) {
+            if (!cur[f].date && p[f].date) cur[f].date = p[f].date;
+            if (!cur[f].place && p[f].place) cur[f].place = p[f].place;
+          }
+        });
+        if (p.living === false) cur.living = false;
+        cur.events = cur.events || [];
+        (p.events || []).forEach(function (e) {
+          var есть = cur.events.some(function (x) {
+            return (x.type || '') === (e.type || '') && (x.date || '') === (e.date || '');
+          });
+          if (!есть) cur.events.push(e);
+        });
+        cur.updated = new Date().toISOString();
+        return;
+      }
+      var copy = JSON.parse(JSON.stringify(p));
+      copy.id = U.uid('I');
+      copy.updated = new Date().toISOString();
+      tree.persons[copy.id] = copy;
+      map[oldId] = copy.id;
+      added++;
+    });
+
+    var famKey = function (f) { return [f.husb || '', f.wife || ''].sort().join('|'); };
+    var myFam = {};
+    Object.keys(tree.families).forEach(function (id) { myFam[famKey(tree.families[id])] = id; });
+
+    var famAdded = 0, kidsAdded = 0;
+    Object.keys(incoming.families || {}).forEach(function (oldId) {
+      var f = incoming.families[oldId];
+      var h = f.husb ? map[f.husb] : null, w = f.wife ? map[f.wife] : null;
+      var kids = (f.children || []).map(function (c) { return map[c]; }).filter(Boolean);
+      if (!h && !w && kids.length < 2) return;
+      var k = famKey({ husb: h, wife: w });
+      var hit = (h || w) ? myFam[k] : null;
+      if (hit) {
+        var cur = tree.families[hit];
+        kids.forEach(function (c) {
+          if (cur.children.indexOf(c) < 0) { cur.children.push(c); kidsAdded++; }
+        });
+        if (!cur.marriage && f.marriage) cur.marriage = f.marriage;
+        if (f.divorced) cur.divorced = true;
+        cur.updated = new Date().toISOString();
+        return;
+      }
+      var nf = JSON.parse(JSON.stringify(f));
+      nf.id = U.uid('F');
+      nf.husb = h || null; nf.wife = w || null;
+      nf.children = kids;
+      nf.updated = new Date().toISOString();
+      tree.families[nf.id] = nf;
+      myFam[k] = nf.id;
+      famAdded++;
+    });
+    return { added: added, joined: joined, families: famAdded, kids: kidsAdded, map: map };
   }
 
   /* ---------------- импорт обычного текста ----------------
@@ -3998,6 +4538,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
   global.IO = {
     exportGEDCOM: exportGEDCOM, importGEDCOM: importGEDCOM, importText: importText,
+    sniff: sniff, looksLikeJunk: looksLikeJunk, mergeInto: mergeInto,
     exportSVG: exportSVG, printSVG: printSVG, fullBackup: fullBackup, zip: zip,
     download: download, gedDate: gedDate, xml: xml
   };
@@ -4494,6 +5035,16 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     });
   }
 
+  /** Ключ доступа в заголовке запроса.
+      В заголовки HTTP можно положить только латиницу: браузер отказывается
+      отправлять запрос, если ключ набран по-русски, и синхронизация падала
+      с непонятным «String contains non ISO-8859-1 code point». Такой ключ
+      отправляем в безопасной записи — сервер «Семейного Древа» её понимает. */
+  function safeHeader(v) {
+    var k = String(v == null ? '' : v);
+    return /^[\x20-\x7E]*$/.test(k) ? k : encodeURIComponent(k);
+  }
+
   var backends = {
 
     /* ---------- Supabase ---------- */
@@ -4592,7 +5143,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       label: 'Свой сервер',
       needs: ['url', 'key'],
       base: function (cfg) { return String(cfg.url || '').replace(/\/+$/, ''); },
-      head: function (cfg) { return { 'X-Drevo-Key': cfg.key }; },
+      head: function (cfg) { return { 'X-Drevo-Key': safeHeader(cfg.key) }; },
       check: function (cfg) {
         var b = backends.server;
         return fetch(b.base(cfg) + '/api/health', { headers: b.head(cfg) }).then(function (r) {
@@ -5380,13 +5931,37 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
        автоматического присвоения в этом режиме строже — лучше спросить. */
     get fast() { return !!(S.prefs && S.prefs.faceFast); },
 
+    /* Ищем в несколько заходов. Первый — обычный; если на снимке никого не
+       нашлось, пробуем мягче и другой моделью: на старых, тёмных и снятых
+       сбоку карточках лицо часто не набирает уверенности с первого раза.
+       Так пропусков заметно меньше, а строгость при сравнении лиц
+       остаётся прежней — выдумать человека лишний заход не может. */
     scanImage: function (img) {
+      var self = this;
+      var попытки = this.fast
+        ? [{ tiny: true, size: 416, score: this.minScore },
+            { tiny: true, size: 608, score: 0.3 }]
+        : [{ score: this.minScore },
+            { score: 0.3 },
+            { tiny: true, size: 608, score: 0.3 }];
+      var i = 0;
+      function заход() {
+        var o = попытки[i++];
+        return self.scanOnce(img, o).then(function (list) {
+          if (list.length || i >= попытки.length) return list;
+          return заход();
+        });
+      }
+      return заход();
+    },
+
+    scanOnce: function (img, o) {
       var api = this.api, self = this;
-      var opts = this.fast
-        ? new api.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: this.minScore })
-        : new api.SsdMobilenetv1Options({ minConfidence: this.minScore, maxResults: 40 });
+      var opts = o.tiny
+        ? new api.TinyFaceDetectorOptions({ inputSize: o.size || 416, scoreThreshold: o.score })
+        : new api.SsdMobilenetv1Options({ minConfidence: o.score, maxResults: 40 });
       return api.detectAllFaces(img, opts)
-        .withFaceLandmarks(this.fast)
+        .withFaceLandmarks(!!o.tiny)
         .withFaceDescriptors()
         .then(function (list) {
           var side = Math.min(img.width || img.naturalWidth, img.height || img.naturalHeight);
@@ -5412,7 +5987,17 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
        Точность здесь важнее: ошибочно приписанный снимок хуже лишней минуты. */
     workSize: 0,
 
-    scanBlob: function (blob) {
+    scanBlob: function (blob, name) {
+      var self = this;
+      /* Снимок с айфона сначала раскодируем: face-api, как и браузер,
+         формата HEIF не понимает, и такие карточки оставались непросмотренными. */
+      if (global.Heic && global.Heic.is(name || blob) ) {
+        return global.Heic.toBlob(blob).then(function (b) { return self.scanRaw(b); });
+      }
+      return this.scanRaw(blob);
+    },
+
+    scanRaw: function (blob) {
       var self = this;
       return new Promise(function (done, fail) {
         var url = URL.createObjectURL(blob);
@@ -5420,8 +6005,11 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         img.onload = function () {
           var w = img.naturalWidth, h = img.naturalHeight;
           var k = self.workSize ? Math.min(1, self.workSize / Math.max(w, h)) : 1;
+          /* Маленькую карточку, наоборот, увеличиваем: на снимке 400 точек
+             лицо занимает полсотни, и модель его просто не видит. */
+          if (k === 1 && Math.min(w, h) < 600) k = Math.min(2.5, 600 / Math.min(w, h));
           var src = img;
-          if (k < 1) {
+          if (k !== 1) {
             var cv = document.createElement('canvas');
             cv.width = Math.round(w * k); cv.height = Math.round(h * k);
             cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
@@ -5430,7 +6018,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           self.scanImage(src).then(function (r) {
             URL.revokeObjectURL(url);
             // рамки лиц возвращаем в размерах исходного снимка
-            if (k < 1) r.forEach(function (f) {
+            if (k !== 1) r.forEach(function (f) {
               f.box.x = Math.round(f.box.x / k); f.box.y = Math.round(f.box.y / k);
               f.box.w = Math.round(f.box.w / k); f.box.h = Math.round(f.box.h / k);
             });
@@ -5626,6 +6214,127 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
   global.Faces = Faces;
 })(window);
 </script>
+<script>/* Семейное Древо — снимки с айфона (.heic).
+
+   Браузеры такие файлы не открывают: формат HEIF запатентован и ни Chrome,
+   ни Firefox его не показывают. Поэтому программа раскодирует снимок сама
+   библиотекой libheif и дальше работает с обычной картинкой — её видно и
+   в эскизах, и в просмотрщике, и при узнавании лиц.
+
+   Библиотека тяжёлая (около мегабайта), поэтому грузится только когда
+   встретился такой файл. Лежит она рядом с программой в папке heic;
+   если её там нет — берём из открытого хранилища в интернете. */
+(function (global) {
+  'use strict';
+
+  var Heic = {
+    ready: null,
+    lib: null,
+    cache: {},          // id файла → уже раскодированная картинка
+
+    /** Это снимок с айфона? */
+    is: function (file) {
+      var name = (file && (file.name || file)) || '';
+      var type = (file && file.type) || '';
+      return /heic|heif/i.test(type) || /\.(heic|heif)$/i.test(String(name));
+    },
+
+    places: function () {
+      var here = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+      var out = [here + 'heic/libheif.js'];
+      var seg = (location.pathname || '').split('/').filter(Boolean);
+      if (seg.length > 1 && location.origin.indexOf('http') === 0) {
+        out.push(location.origin + '/' + seg[0] + '/heic/libheif.js');
+      }
+      out.push('https://cdn.jsdelivr.net/npm/libheif-js@1.19.8/libheif-wasm/libheif.js');
+      return out;
+    },
+
+    ensure: function () {
+      var self = this;
+      if (this.ready) return this.ready;
+      var места = this.places(), i = 0, беды = [];
+      this.ready = (function грузи() {
+        if (global.libheif) return Promise.resolve(global.libheif);
+        if (i >= места.length) {
+          return Promise.reject(new Error('Не нашлась папка heic рядом с программой. ' +
+            'Выложите её на сайт вместе с остальными файлами — она есть в «Сайт.zip».'));
+        }
+        var адрес = места[i++];
+        self.base = адрес.replace(/[^/]*$/, '');
+        return new Promise(function (ok) {
+          var s = document.createElement('script');
+          s.src = адрес;
+          s.onload = function () { ok(global.libheif || null); };
+          s.onerror = function () { беды.push(адрес); ok(null); };
+          document.head.appendChild(s);
+        }).then(function (l) { return l || грузи(); });
+      })().then(function (lib) {
+        if (typeof lib !== 'function') return lib;
+        /* Сама библиотека — обёртка вокруг wasm. Файл libheif.wasm забираем
+           заранее и отдаём ей готовым куском памяти: иначе она пытается
+           прочитать его синхронно, а браузер такие запросы не выполняет. */
+        var где = self.base;
+        return fetch(где + 'libheif.wasm').then(function (r) {
+          if (!r.ok) throw new Error('нет файла libheif.wasm');
+          return r.arrayBuffer();
+        }).then(function (buf) {
+          return lib({ wasmBinary: buf, locateFile: function (f) { return где + f; } });
+        });
+      }).then(function (lib) {
+        self.lib = lib || self.lib;
+        return self.lib;
+      }, function (e) {
+        self.ready = null;
+        throw e;
+      });
+      return this.ready;
+    },
+
+    /** Раскодировать файл в обычный PNG-blob. */
+    toBlob: function (file) {
+      var self = this;
+      return this.ensure().then(function (lib) {
+        return file.arrayBuffer().then(function (buf) {
+          var dec = new lib.HeifDecoder();
+          var list = dec.decode(new Uint8Array(buf));
+          if (!list || !list.length) throw new Error('В файле не нашлось снимка');
+          var img = list[0];
+          var w = img.get_width(), h = img.get_height();
+          var cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          var ctx = cv.getContext('2d');
+          var data = ctx.createImageData(w, h);
+          return new Promise(function (ok, bad) {
+            img.display(data, function (res) {
+              if (!res) { bad(new Error('Снимок не раскодировался')); return; }
+              ctx.putImageData(res, 0, 0);
+              cv.toBlob(function (b) {
+                if (typeof img.free === 'function') { try { img.free(); } catch (e) {} }
+                b ? ok(b) : bad(new Error('Не получилось собрать картинку'));
+              }, 'image/jpeg', 0.92);
+            });
+          });
+        });
+      });
+    },
+
+    /** Адрес картинки для показа. Запоминаем саму раскодированную картинку,
+        а адрес выдаём каждый раз новый: старый кто-нибудь уже освободил,
+        и снимок второй раз не открылся бы. */
+    url: function (id, blob) {
+      var self = this;
+      if (this.cache[id]) return Promise.resolve(URL.createObjectURL(this.cache[id]));
+      return this.toBlob(blob).then(function (b) {
+        self.cache[id] = b;
+        return URL.createObjectURL(b);
+      });
+    }
+  };
+
+  global.Heic = Heic;
+})(window);
+</script>
 <script>/* Семейное Древо — узнавание лиц в фоне.
 
    Человек добавляет снимки и идёт заниматься своими делами. Программа
@@ -5661,7 +6370,8 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       try { localStorage.setItem(this.key(), JSON.stringify(this.ids)); } catch (e) {}
     },
 
-    /** Поставить снимки в очередь. Уже стоящие и уже разобранные пропускаем. */
+    /** Поставить снимки в очередь. Уже стоящие пропускаем; просмотренные
+        раньше берём тоже — программа могла с тех пор узнать новое лицо. */
     add: function (ids) {
       var have = {}, self = this;
       this.ids.forEach(function (i) { have[i] = 1; });
@@ -5753,7 +6463,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
       return S.mediaBlob(id).then(function (blob) {
         if (!blob) throw new Error('файла нет на этом устройстве');
-        return global.Faces.scanBlob(blob);
+        return global.Faces.scanBlob(blob, m.name);
       }).then(function (r) {
         self.applyFaces(m, (r && r.faces) || []);
         self.seen++;
@@ -5799,6 +6509,24 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       m.faces = tags;
       m.scanned = true;
       m.updated = new Date().toISOString();
+
+      /* Кого не узнали — тоже не теряем. Похожие лица собираются в группу,
+         каждой группе заводится своя папка «Неизвестный N» в галерее.
+         Когда такому лицу дадут имя, все снимки группы уедут в карточку
+         этого человека разом. */
+      if (!m.personId && !m.folderId) {
+        var главное = null;
+        faces.forEach(function (f, i) {
+          if (tags[i].person) return;
+          var area = f.box.w * f.box.h;
+          if (!главное || area > главное.area) главное = { f: f, area: area, i: i };
+        });
+        if (главное) {
+          var гр = this.group(главное.f.descriptor);
+          m.folderId = гр.folderId;
+          tags[главное.i].group = гр.id;
+        }
+      }
       if (!tags.length || !named.length) return;
 
       this.found++;
@@ -5822,6 +6550,66 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         }).filter(Boolean).join(', ');
       }
     }
+  };
+
+  /** Группы неузнанных лиц: ищем близкую, иначе заводим новую вместе с папкой. */
+  FaceQueue.group = function (descriptor) {
+    S.tree.faceGroups = S.tree.faceGroups || {};
+    S.tree.folders = S.tree.folders || {};
+    var гр = S.tree.faceGroups, лучший = null, лучшее = 0.52;
+    Object.keys(гр).forEach(function (id) {
+      var c = гр[id].center;
+      if (!c || c.length !== descriptor.length) return;
+      var q = 0;
+      for (var i = 0; i < c.length; i++) q += (c[i] - descriptor[i]) * (c[i] - descriptor[i]);
+      var d = Math.sqrt(q);
+      if (d < лучшее) { лучшее = d; лучший = id; }
+    });
+    if (лучший) {
+      var g = гр[лучший];
+      // центр группы — среднее по всем её лицам, так он меньше «плывёт»
+      for (var i = 0; i < g.center.length; i++) {
+        g.center[i] = (g.center[i] * g.count + descriptor[i]) / (g.count + 1);
+      }
+      g.count++;
+      if (!S.tree.folders[g.folderId]) {
+        S.tree.folders[g.folderId] = { id: g.folderId, name: g.name, personId: '',
+                                       faceGroup: g.id, updated: new Date().toISOString() };
+      }
+      return g;
+    }
+    var n = Object.keys(гр).length + 1;
+    var id = S.util.uid('g'), fid = S.util.uid('fold');
+    var имя = 'Неизвестный ' + n;
+    S.tree.folders[fid] = { id: fid, name: имя, personId: '', faceGroup: id,
+                            updated: new Date().toISOString() };
+    гр[id] = { id: id, name: имя, folderId: fid, count: 1,
+               center: Array.prototype.slice.call(descriptor) };
+    return гр[id];
+  };
+
+  /** Человеку дали имя — вся его папка уезжает в карточку. */
+  FaceQueue.assignGroup = function (groupId, personId) {
+    var g = (S.tree.faceGroups || {})[groupId];
+    var p = S.person(personId);
+    if (!g || !p) return 0;
+    var n = 0;
+    S.allMedia().forEach(function (m) {
+      if (m.folderId !== g.folderId) return;
+      m.personId = personId;
+      m.folderId = null;
+      m.updated = new Date().toISOString();
+      p.media = p.media || [];
+      if (p.media.indexOf(m.id) < 0) p.media.push(m.id);
+      if (!p.photo && m.kind === 'photo') p.photo = m.id;
+      n++;
+    });
+    if (g.center) global.Faces.remember(personId, g.center);
+    delete (S.tree.faceGroups || {})[groupId];
+    if (S.tree.folders && S.tree.folders[g.folderId]) delete S.tree.folders[g.folderId];
+    S.log('media', 'Снимков перенесено в карточку ' + S.fullName(p) + ': ' + n, personId);
+    S.save();
+    return n;
   };
 
   function plural(n, a, b, c) {
@@ -5876,7 +6664,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           if (el && t) el.textContent = t;
         });
       }).then(function () {
-        return global.Faces.scanBlob(blob);
+        return global.Faces.scanBlob(blob, m.name);
       }).then(function (r) {
         self.url = URL.createObjectURL(blob);
         global.App._mediaUrls.push(self.url);
@@ -5890,6 +6678,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
             distance: mt ? mt.distance : null
           };
         }).sort(function (a, b) { return a.box.x - b.box.x; });
+        self.lastScan = r;
         self.draw(r);
       }).catch(function (e) {
         App.closeAllModals();
@@ -5919,9 +6708,13 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       var people = S.persons().slice().sort(function (a, b) {
         return S.fullName(a).localeCompare(S.fullName(b), 'ru');
       });
-      var opts = '<option value="">— не указан —</option>' + people.map(function (p) {
-        return '<option value="' + esc(p.id) + '">' + esc(S.fullName(p)) + '</option>';
-      }).join('');
+      /* Поиск по буквам: в большом дереве выбирать человека из списка
+         на триста строк невозможно. Список сужается по мере набора. */
+      var opts = '<option value="">— не указан —</option>' +
+        '<option value="__new">+ Новый человек…</option>' +
+        people.map(function (p) {
+          return '<option value="' + esc(p.id) + '">' + esc(S.fullName(p)) + '</option>';
+        }).join('');
 
       var w = (scan && scan.width) || 1, h = (scan && scan.height) || 1;
       var boxes = this.faces.map(function (f, i) {
@@ -5937,7 +6730,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
               '<span class="fe-num">' + (i + 1) + '</span>' +
               '<canvas class="fe-cut" data-cut="' + i + '" width="56" height="56"></canvas>' +
               '<span class="fe-main">' +
-              '<select class="fe-who" data-i="' + i + '">' + opts + '</select>' +
+              '<span class="fe-pick">' +
+              '<input class="fe-find" data-i="' + i + '" placeholder="Поиск по буквам" ' +
+              'aria-label="Поиск человека">' +
+              '<select class="fe-who" data-i="' + i + '">' + opts + '</select></span>' +
               '<span class="note">' +
               (f.hint ? 'похоже на: ' + esc(S.callName(S.person(f.hint))) + ', проверьте'
                       : f.person ? 'узнан' + (f.distance != null
@@ -5983,8 +6779,31 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         if (sel) sel.value = f.person || '';
         self.cut(i);
       });
+      document.querySelectorAll('.fe-find').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          var q = inp.value.trim().toLowerCase();
+          var sel = document.querySelector('.fe-who[data-i="' + inp.dataset.i + '"]');
+          if (!sel) return;
+          var было = sel.value;
+          sel.innerHTML = '<option value="">— не указан —</option>' +
+            '<option value="__new">+ Новый человек…</option>' +
+            people.filter(function (p) {
+              return !q || S.fullName(p).toLowerCase().indexOf(q) >= 0;
+            }).map(function (p) {
+              return '<option value="' + esc(p.id) + '">' + esc(S.fullName(p)) + '</option>';
+            }).join('');
+          sel.value = было;
+          // один подходящий — сразу его и предлагаем
+          if (q && sel.options.length === 3) {
+            sel.selectedIndex = 2;
+            self.faces[+inp.dataset.i].person = sel.value;
+            self.markBoxes();
+          }
+        });
+      });
       document.querySelectorAll('.fe-who').forEach(function (sel) {
         sel.addEventListener('change', function () {
+          if (sel.value === '__new') { self.newPerson(+sel.dataset.i); return; }
           self.faces[+sel.dataset.i].person = sel.value;
           self.markBoxes();
         });
@@ -5996,6 +6815,37 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         });
       });
       this.markBoxes();
+    },
+
+    /** Лицо есть, а человека в дереве ещё нет — заводим его прямо отсюда. */
+    newPerson: function (i) {
+      var self = this, App = global.App;
+      App.modal('Новый человек',
+        '<p class="note">Он появится в дереве отдельной записью, без родни — ' +
+        'связи можно будет указать позже.</p>' +
+        '<div class="row"><label for="npSur">Фамилия</label><input id="npSur"></div>' +
+        '<div class="row"><label for="npGiv">Имя</label><input id="npGiv"></div>' +
+        '<div class="row"><label for="npPat">Отчество</label><input id="npPat"></div>' +
+        '<div class="row"><label for="npSex">Пол</label><select id="npSex">' +
+        '<option value="M">Мужской</option><option value="F">Женский</option>' +
+        '<option value="U">Не указан</option></select></div>',
+        [{ text: 'Добавить', primary: true, fn: function () {
+          var np = S.addPerson({
+            surname: document.getElementById('npSur').value.trim(),
+            given: document.getElementById('npGiv').value.trim(),
+            patronymic: document.getElementById('npPat').value.trim(),
+            sex: document.getElementById('npSex').value
+          });
+          self.faces[i].person = np.id;
+          self.faces[i].fresh = true;
+          App.closeAllModals();
+          App.tree.render();
+          self.draw(self.lastScan);
+        } }], { replace: true });
+      setTimeout(function () {
+        var el = document.getElementById('npGiv');
+        if (el) el.focus();
+      }, 60);
     },
 
     markBoxes: function () {
@@ -6055,7 +6905,31 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       }
       S.log('media', 'Отмечены лица на снимке «' + (m.caption || m.name) + '»',
         m.personId || '');
+
+      /* Если лицо принадлежало группе «Неизвестный N» — вся её папка
+         переезжает в карточку названного человека. */
+      var перенесено = 0;
+      this.faces.forEach(function (f, i) {
+        var было = (m.faces || [])[i];
+        if (f.person && было && было.group && global.FaceQueue) {
+          перенесено += global.FaceQueue.assignGroup(было.group, f.person);
+        }
+      });
       S.save();
+      if (перенесено) {
+        global.App.toast('Снимков этого человека перенесено в карточку: ' + перенесено);
+      }
+      /* И ищем этого человека на остальных снимках: на тех, что ещё не
+         смотрели, и на тех, где остались неузнанные лица — теперь
+         программа знает его в лицо и может узнать там же. */
+      if (named.length && global.FaceQueue) {
+        var ещё = S.allMedia().filter(function (x) {
+          if (x.kind !== 'photo' || x.id === m.id) return false;
+          if (!x.scanned) return true;
+          return (x.faces || []).some(function (t) { return !t.person; });
+        }).map(function (x) { return x.id; });
+        if (ещё.length) { global.FaceQueue.add(ещё); global.FaceQueue.run({ quiet: true }); }
+      }
       global.App.closeAllModals();
       global.App.toast(named.length
         ? 'Запомнила: ' + named.map(function (id) { return S.callName(S.person(id)); }).join(', ')
@@ -6722,21 +7596,51 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     moveDialog: function (list) {
       var self = this, App = global.App;
       var folders = this.folders();
+      var люди = S.persons().slice().sort(function (a, b) {
+        return S.fullName(a).localeCompare(S.fullName(b), 'ru');
+      });
+      /* Из галереи снимок можно отдать человеку: он встанет в его карточку,
+         во вкладку «Фото и файлы», в выбранную папку. */
       App.modal('Переложить ' + list.length + ' ' + plural(list.length, 'файл', 'файла', 'файлов'),
-        '<div class="row"><label for="mvFld">Куда</label><select id="mvFld">' +
+        '<div class="row"><label for="mvWho">Чей это файл</label><select id="mvWho">' +
+        '<option value="">— оставить в общей галерее —</option>' +
+        люди.map(function (x) {
+          return '<option value="' + esc(x.id) + '"' +
+            (list.length === 1 && list[0].personId === x.id ? ' selected' : '') + '>' +
+            esc(S.fullName(x)) + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="row"><label for="mvFld">В какую папку</label><select id="mvFld">' +
         '<option value="">Без папки</option>' +
         folders.map(function (f) { return '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>'; }).join('') +
         '</select></div>' +
         '<div class="btn-row"><button class="btn btn-sm" id="mvNew">+ Новая папка</button></div>',
         [{ text: 'Переложить', primary: true, fn: function () {
           var v = document.getElementById('mvFld').value || null;
+          var кому = document.getElementById('mvWho').value || '';
           var stamp = new Date().toISOString();
-          list.forEach(function (m) { m.folderId = v; m.updated = stamp; });
+          list.forEach(function (m) {
+            if (кому !== m.personId) {
+              var старый = m.personId && S.person(m.personId);
+              if (старый && старый.media) {
+                старый.media = старый.media.filter(function (id) { return id !== m.id; });
+                if (старый.photo === m.id) старый.photo = старый.media[0] || '';
+              }
+              m.personId = кому;
+              var новый = кому && S.person(кому);
+              if (новый) {
+                новый.media = новый.media || [];
+                if (новый.media.indexOf(m.id) < 0) новый.media.push(m.id);
+              }
+            }
+            m.folderId = v;
+            m.updated = stamp;
+          });
           S.save();
           App.closeModal();
           self.sel = {};
           self.render();
-          App.toast('Переложено');
+          global.App.tree.render();
+          App.toast(кому ? 'Переложено в карточку: ' + S.callName(S.person(кому)) : 'Переложено');
         } }]);
       document.getElementById('mvNew').addEventListener('click', function () {
         App.prompt('Новая папка', 'Как её назвать?', '', function (name) {
@@ -6891,6 +7795,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         '<span class="vw-count" id="vwCount"></span>' +
         '<span class="spacer"></span>' +
         '<button class="vw-btn" id="vwInfo" title="Сведения">' + I('info') + '</button>' +
+        '<button class="vw-btn" id="vwShowFaces" title="Показать лица на снимке">' + I('grid') + '</button>' +
         '<button class="vw-btn" id="vwFaces" title="Кто на снимке">' + I('person') + '</button>' +
         '<button class="vw-btn" id="vwEdit" title="Изменить">' + I('crop') + '</button>' +
         '<button class="vw-btn" id="vwGet" title="Скачать">' + I('download') + '</button>' +
@@ -6902,6 +7807,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         '<button class="vw-nav prev" id="vwPrev" title="Предыдущий">' + I('prev') + '</button>' +
         '<button class="vw-nav next" id="vwNext" title="Следующий">' + I('next') + '</button>' +
         '<div class="vw-stage" id="vwStage"></div>' +
+        '<div class="vw-faces" id="vwFaceBox" hidden></div>' +
         '<aside class="vw-info" id="vwPane" hidden></aside>' +
         '<div class="vw-edit" id="vwEditBar" hidden>' +
         '<button class="btn btn-sm" data-ed="rot">' + I('rotate') + ' Повернуть</button>' +
@@ -6959,6 +7865,11 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           });
       });
       on('#vwEdit', function () { self.toggleEdit(); });
+      on('#vwShowFaces', function () {
+        self.showFaces = !self.showFaces;
+        self.paintFaces();
+        global.App.toast(self.showFaces ? 'Показываю найденные лица' : 'Рамки убраны');
+      });
       on('#vwFaces', function () {
         var m = self.cur();
         if (!m) return;
@@ -7030,6 +7941,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       this.el.querySelector('#vwCount').textContent = (this.i + 1) + ' из ' + this.list.length;
       this.el.querySelector('#vwEdit').hidden = m.kind !== 'photo';
       this.el.querySelector('#vwFaces').hidden = m.kind !== 'photo';
+      this.el.querySelector('#vwShowFaces').hidden = m.kind !== 'photo' || !(m.faces || []).length;
       this.el.querySelector('#vwStar').hidden = m.kind !== 'photo';
       var stage = this.el.querySelector('#vwStage');
       stage.innerHTML = '<div class="vw-wait">Открываю…</div>';
@@ -7095,10 +8007,20 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       var m = this.cur(), who = S.person(m.personId);
       var pane = this.el.querySelector('#vwPane');
       var img = this.el.querySelector('#vwImg');
+      /* В галерее у снимка может не быть хозяина. Тогда показываем тех,
+         кого программа на нём узнала, — чтобы было видно, чей это кадр. */
+      var лица = (m.faces || []).map(function (f) {
+        var x = f.person && S.person(f.person);
+        return x ? S.fullName(x) : '';
+      }).filter(Boolean);
       var rows = [
         ['Название', m.caption || m.name],
         ['Имя файла', m.name],
-        ['Человек', who ? S.fullName(who) : '—'],
+        ['Человек', who ? S.fullName(who) : (лица.length ? 'не привязан' : 'не привязан')],
+        ['Папка', (m.folderId && S.tree.folders && S.tree.folders[m.folderId])
+          ? S.tree.folders[m.folderId].name : 'без папки'],
+        ['Кто на снимке', лица.length ? лица.join(', ')
+          : (m.scanned ? 'лица не узнаны' : 'снимок ещё не просмотрен')],
         ['Вид', { photo: 'фотография', video: 'видео', audio: 'запись звука' }[m.kind] || 'документ'],
         ['Тип', m.mime || '—'],
         ['Размер', Math.round((m.size || 0) / 1024) + ' КБ'],
@@ -7111,9 +8033,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       if (img && img.naturalWidth) {
         rows.splice(5, 0, ['Размер снимка', img.naturalWidth + ' × ' + img.naturalHeight + ' точек']);
       }
-      if (m.folderId && S.tree.folders && S.tree.folders[m.folderId]) {
-        rows.splice(2, 0, ['Папка', S.tree.folders[m.folderId].name]);
-      }
+
       pane.innerHTML = '<h3>Сведения</h3><table class="data"><tbody>' +
         rows.map(function (r) {
           return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>';
@@ -7145,7 +8065,29 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         ' rotate(' + this.rot + 'deg)' + (this.flip ? ' scaleX(-1)' : '');
       var s = this.el.querySelector('#vwScale');
       if (s) s.textContent = Math.round(this.scale * 100) + '%';
+      if (this.showFaces) this.paintFaces();
     },
+    /** Рамки вокруг узнанных лиц и подписи над ними — как в «Двойниках».
+        Рамки лежат в координатах снимка, поэтому пересчитываем их каждый раз
+        от того, как картинка показана сейчас. */
+    paintFaces: function () {
+      var box = this.el.querySelector('#vwFaceBox');
+      var img = this.el.querySelector('#vwImg');
+      var m = this.cur();
+      if (!box) return;
+      var faces = (m && m.faces) || [];
+      if (!this.showFaces || !img || !faces.length) { box.hidden = true; box.innerHTML = ''; return; }
+      var r = img.getBoundingClientRect();
+      var sw = r.width / (img.naturalWidth || 1), sh = r.height / (img.naturalHeight || 1);
+      box.hidden = false;
+      box.innerHTML = faces.map(function (f) {
+        var who = f.person && S.person(f.person);
+        return '<span class="vw-face' + (who ? '' : ' unknown') + '" style="left:' + (r.left + f.x * sw) + 'px;top:' + (r.top + f.y * sh) +
+          'px;width:' + (f.w * sw) + 'px;height:' + (f.h * sh) + 'px">' +
+          '<b>' + esc(who ? S.fullName(who) : 'не узнан') + '</b></span>';
+      }).join('');
+    },
+
     /** довести размер картинки до текущего масштаба, когда жест закончился */
     bakeSoon: function () {
       var self = this;
@@ -7398,8 +8340,8 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     /* «Доступ» — хозяйская вкладка: обычному родственнику решать, кому что
        видно, всё равно нельзя, и лишний раздел только путает. */
     var tabs = [
-      ['info', 'Сведения'], ['media', 'Фото и файлы'], ['notes', 'Записи'],
-      ['contacts', 'Контакты'], ['events', 'События'], ['family', 'Родня']
+      ['info', 'Основные сведения'], ['facts', 'Факты'], ['media', 'Фото и файлы'],
+      ['notes', 'Записи'], ['contacts', 'Контакты'], ['events', 'События'], ['family', 'Родня']
     ];
     if (S.isAdmin()) tabs.push(['access', 'Доступ']);
     if (!S.isAdmin() && this.tab === 'access') this.tab = 'info';
@@ -7440,7 +8382,9 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
      чтобы карточка не закрывала дерево. Выбор запоминается у каждого свой. */
   Sheet.prototype.applyWidth = function () {
     var w = (S.prefs && S.prefs.sheetWidth) || 370;
-    this.el.style.width = Math.max(300, Math.min(900, w)) + 'px';
+    /* Верхнюю границу убрали: на большом мониторе карточку растягивают
+       хоть во весь экран — смотреть снимки и события удобнее широко. */
+    this.el.style.width = Math.max(300, Math.min(window.innerWidth - 20, w)) + 'px';
   };
   Sheet.prototype.bindGrip = function () {
     var self = this, grip = this.el.querySelector('#shGrip');
@@ -7453,7 +8397,8 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     });
     grip.addEventListener('pointermove', function (e) {
       if (!drag) return;
-      self.el.style.width = Math.max(300, Math.min(900, drag.w + (e.clientX - drag.x))) + 'px';
+      self.el.style.width = Math.max(300,
+        Math.min(window.innerWidth - 20, drag.w + (e.clientX - drag.x))) + 'px';
     });
     function stop() {
       if (!drag) return;
@@ -7580,8 +8525,8 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       var cs = (p.fields || []).filter(function (f) {
         return ['phone', 'email', 'addr', 'link', 'messenger'].indexOf(f.type) >= 0;
       });
-      var html = '<p class="note">Контактные данные живых родственников лучше закрывать от общего доступа — ' +
-        'выберите «Только вошедшим» или «Только администратору».</p><div class="list">' +
+      var html = '<p class="note">Контакты живых родственников лучше закрывать от общего доступа — ' +
+        'это спрашивается при добавлении записи.</p><div class="list">' +
         cs.map(fieldRow).join('') + '</div>';
       if (!cs.length) html += '<div class="empty">Контактов пока нет</div>';
       html += '<div class="btn-row">' +
@@ -7619,33 +8564,81 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
                 d.getFullYear() + '</span>'
               : '<b>—</b><span>без даты</span>') + '</span>' +
           '<span class="ev-body">' +
-          '<span class="ev-type">' + esc(e.type || 'Событие') + '</span>' +
+          '<span class="ev-type">' + esc(e.type || 'Событие') +
+          (e.dateEnd ? '<span class="ev-range"> · по ' + esc(humanDate(e.dateEnd)) + '</span>' : '') +
+          '</span>' +
           (e.place ? '<span class="ev-place">' + I('pin') + ' ' + esc(e.place) + '</span>' : '') +
           (e.note ? '<span class="ev-note">' + esc(e.note) + '</span>' : '') +
           '</span>' +
           (e.acl && (e.acl.locked || e.acl.level !== 'public')
             ? '<span class="ev-lock" title="Ограниченный доступ">' + I('lock') + '</span>' : '') +
+          '<button class="btn btn-sm" data-act="editEventNow" data-id="' + esc(e.id) +
+          '" title="Изменить" aria-label="Изменить">' + I('pencil') + '</button>' +
           '</li>';
       }).join('') + '</ol>';
       return html;
     },
 
+    /* Факты — вся жизнь одним столбиком: рождение, события по порядку
+       и, если человека не стало, дата смерти в самом конце. Ничего здесь
+       не правится: это выжимка из «Основных сведений» и «Событий». */
+    facts: function (p) {
+      var out = [];
+      if (p.birth && (p.birth.date || p.birth.place)) {
+        out.push({ key: p.birth.date || '0000', when: p.birth.date ? humanDate(p.birth.date) : 'дата неизвестна',
+                   what: 'Родил' + (p.sex === 'F' ? 'ась' : 'ся'),
+                   where: p.birth.place || '', kind: 'birth' });
+      }
+      (p.events || []).forEach(function (e) {
+        if (!S.canSee(e.acl)) return;
+        out.push({ key: e.date || 'яяяя', when: humanRange(e), what: e.type || 'Событие',
+                   where: e.place || '', note: e.note || '', kind: 'event', id: e.id });
+      });
+      out.sort(function (a, b) { return String(a.key).localeCompare(String(b.key)); });
+      var ушёл = p.living === false || (p.death && p.death.date);
+      if (ушёл) {
+        out.push({ key: 'яяяяя', when: p.death && p.death.date ? humanDate(p.death.date) : 'дата неизвестна',
+                   what: 'Умер' + (p.sex === 'F' ? 'ла' : ''), where: (p.death || {}).place || '', kind: 'death' });
+      }
+      if (!out.length) {
+        return '<div class="empty">Фактов пока нет.<br>' +
+          'Они соберутся сами: дата рождения из «Основных сведений» и записи из «Событий».</div>';
+      }
+      return '<ol class="facts">' + out.map(function (f) {
+        return '<li class="fact fact-' + f.kind + '"' +
+          (f.id ? ' data-act="editEvent" data-id="' + esc(f.id) + '" tabindex="0"' : '') + '>' +
+          '<span class="fact-when">' + esc(f.when) + '</span>' +
+          '<span class="fact-what"><b>' + esc(f.what) + '</b>' +
+          (f.where ? '<span class="fact-where">' + I('pin') + ' ' + esc(f.where) + '</span>' : '') +
+          (f.note ? '<span class="fact-note">' + esc(f.note) + '</span>' : '') +
+          '</span></li>';
+      }).join('') + '</ol>';
+    },
+
     family: function (p) {
-      var par = S.parentsOf(p.id), sp = S.spousesOf(p.id), ch = S.childrenOf(p.id), sib = S.siblingsOf(p.id);
-      function group(title, arr, rel) {
+      var par = S.parentsOf(p.id), links = S.spouseLinks(p.id);
+      var ch = S.childrenOf(p.id), sib = S.siblingsOf(p.id);
+      var sp = links.filter(function (x) { return !x.former; }).map(function (x) { return x.person; });
+      var ex = links.filter(function (x) { return x.former; }).map(function (x) { return x.person; });
+      function group(title, arr, rel, пометка, брак) {
         var h = '<div class="sect-title">' + title + '</div>';
         if (!arr.length) return h + '<p class="note">нет</p>';
         return h + '<div class="list">' + arr.map(function (x) {
           return '<div class="list-item"><div class="mini-ph" data-ph="' + x.id + '">' + I('person') + '</div>' +
             '<div class="li-main"><div>' + esc(S.fullName(x)) + '</div>' +
-            '<div class="li-sub">' + esc(S.years(x) || '—') + '</div></div>' +
+            '<div class="li-sub">' + (пометка ? esc(пометка) + ' · ' : '') +
+            esc(S.years(x) || '—') + '</div></div>' +
+            (брак ? '<button class="btn btn-sm" data-act="toggleDivorce" data-id="' + x.id +
+              '" title="Отметить, что брак расторгнут">' + (пометка ? 'Снова в браке' : 'Брак расторгнут') +
+              '</button>' : '') +
             '<button class="btn btn-sm" data-act="goto" data-id="' + x.id + '">Открыть</button>' +
             (rel ? '<button class="btn btn-sm btn-danger" data-act="unlink" data-id="' + x.id +
               '" title="Убрать связь" aria-label="Убрать связь">' + I('close') + '</button>' : '') +
             '</div>';
         }).join('') + '</div>';
       }
-      return group('Родители', par, true) + group('Супруги', sp, true) +
+      return group('Родители', par, true) + group('Супруги', sp, true, '', true) +
+        (ex.length ? group('Бывшие супруги', ex, true, 'брак расторгнут', true) : '') +
         group('Дети', ch, true) + group('Братья и сёстры', sib, false) +
         '<div class="btn-row"><button class="btn btn-primary btn-sm" data-act="addRel">+ Добавить родственника</button></div>';
     },
@@ -7684,13 +8677,26 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       var self = this;
       body.querySelectorAll('[data-ph]').forEach(function (el) {
         var per = S.person(el.dataset.ph);
-        if (!per || !per.photo) return;
-        S.mediaURL(per.photo).then(function (url) {
+        if (!per) return;
+        /* Главное фото выбрано не у всех — тогда берём первый снимок
+           из его файлов, иначе в «Родне» был сплошной силуэт. */
+        var pid = per.photo || (per.media || []).filter(function (mid) {
+          var m = S.tree.media[mid];
+          return m && m.kind === 'photo';
+        })[0];
+        if (!pid) return;
+        S.mediaURL(pid).then(function (url) {
           if (!url) return;
           self.urls.push(url);
           el.style.backgroundImage = 'url(' + url + ')';
           el.innerHTML = '';
         });
+      });
+    },
+    facts: function (p, body) {
+      var self = this;
+      body.querySelectorAll('[data-act="editEvent"]').forEach(function (el) {
+        el.addEventListener('click', function () { self.eventDialog(el.dataset.id, false, 'view'); });
       });
     },
     notes: function (p, body) { this.bindFields(body); },
@@ -7901,15 +8907,19 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       var type = btn.dataset.type;
       var labels = { phone: 'Телефон', email: 'Почта', addr: 'Адрес', link: 'Ссылка', text: 'Новая строка' };
       p.fields = p.fields || [];
-      p.fields.push({
-        id: U.uid('f'), label: labels[type] || 'Строка',
+      var f = {
+        id: U.uid('f'), label: (type === 'text' ? '' : labels[type] || ''),
         value: type === 'phone' ? '+7 ' : '',      // дальше человек просто дописывает номер
         type: type,
         acl: { level: type === 'text' ? 'public' : 'group', locked: false }
-      });
+      };
+      p.fields.push(f);
       S.updatePerson(p.id, {});
       this.renderBody();
       this.onChange();
+      /* Окно «кому видно» показываем только когда запись заводят: в списке
+         у готовых записей оно лишнее, там достаточно замка. */
+      this.fieldDialog(f.id, 'edit');
     },
     delField: function (btn) {
       var self = this, p = S.person(this.personId);
@@ -7939,8 +8949,25 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       S.updatePerson(p.id, {});
       this.eventDialog(e.id, true);
     },
-    editEvent: function (btn) {
-      this.eventDialog(btn.dataset.id, false);
+    editEvent: function (btn) { this.eventDialog(btn.dataset.id, false, 'view'); },
+    editEventNow: function (btn) { this.eventDialog(btn.dataset.id, false, 'edit'); },
+    eventPhotos: function (btn) {
+      var self = this, p = S.person(this.personId);
+      var e = (p.events || []).filter(function (x) { return x.id === btn.dataset.id; })[0];
+      if (!e) return;
+      // папка события: заводится один раз и дальше видна и в галерее, и в файлах
+      if (!e.folderId) {
+        var name = (e.type || 'Событие') + (e.date ? ' · ' + e.date.slice(0, 4) : '');
+        S.tree.folders = S.tree.folders || {};
+        var fid = U.uid('fold');
+        S.tree.folders[fid] = { id: fid, name: name, personId: p.id, eventId: e.id,
+                                updated: new Date().toISOString() };
+        e.folderId = fid;
+        S.updatePerson(p.id, {});
+      }
+      global.App.pickFiles(function (files) {
+        self.addEventFiles(e, files);
+      });
     },
     delEvent: function (btn) {
       var self = this, p = S.person(this.personId);
@@ -7956,25 +8983,102 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           global.App.paintTrash();
         });
     },
+    /** Отметить, что брак расторгнут, — или вернуть как было.
+        От этого зависит и подпись в «Родне», и вид дерева: бывший супруг
+        уходит из ряда в маленький значок, а общие дети остаются. */
+    toggleDivorce: function (btn) {
+      var p = S.person(this.personId);
+      var f = S.spouseFamilies(p.id).filter(function (x) {
+        return x.husb === btn.dataset.id || x.wife === btn.dataset.id;
+      })[0];
+      if (!f) return;
+      f.divorced = !f.divorced;
+      f.updated = new Date().toISOString();
+      S.log('edit', (f.divorced ? 'Брак расторгнут: ' : 'Брак восстановлен: ') +
+        S.fullName(p) + ' и ' + S.fullName(S.person(btn.dataset.id)), p.id);
+      S.save();
+      this.renderBody();
+      this.onChange();
+      global.App.tree.render();
+      global.App.toast(f.divorced ? 'Отмечено: брак расторгнут' : 'Отмечено: в браке');
+    },
+    viewField: function (btn) { this.fieldDialog(btn.dataset.id, 'view'); },
+    editField: function (btn) { this.fieldDialog(btn.dataset.id, 'edit'); },
     openMedia: function (btn) { global.App.viewMedia(btn.dataset.id, this); },
     recVoice: function (btn) { this.recordVoice(btn); },
     dictate: function (btn) { this.dictate(btn.dataset.target, btn); }
   };
 
-  /* Правка события в отдельном окне: во вкладке остаётся спокойный список,
-     а все поля — здесь, по одному делу за раз. */
-  Sheet.prototype.eventDialog = function (id, isNew) {
+  /** Снимки, добавленные к событию, ложатся в его папку. */
+  Sheet.prototype.addEventFiles = function (e, files) {
+    var self = this, p = S.person(this.personId);
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return;
+    var i = 0, ids = [];
+    (function next() {
+      if (i >= list.length) {
+        S.save();
+        self.renderBody();
+        self.onChange();
+        global.App.toast('К событию добавлено: ' + ids.length +
+          ' ' + plural(ids.length, 'файл', 'файла', 'файлов'));
+        if (global.FaceQueue) {
+          global.FaceQueue.add(ids.filter(function (id) {
+            return (S.tree.media[id] || {}).kind === 'photo';
+          }));
+          global.FaceQueue.run();
+        }
+        return;
+      }
+      S.addMedia(p.id, list[i++], { acl: e.acl }).then(function (m) {
+        m.folderId = e.folderId;
+        m.eventId = e.id;
+        ids.push(m.id);
+        next();
+      }, next);
+    })();
+  };
+
+  /* Событие показывается, а не правится: сначала спокойная карточка,
+     правка — отдельной кнопкой. */
+  Sheet.prototype.eventDialog = function (id, isNew, mode) {
     var self = this, App = global.App;
     var p = S.person(this.personId);
     var e = (p.events || []).filter(function (x) { return x.id === id; })[0];
     if (!e) return;
     var before = JSON.stringify(e);
 
-    App.modal(isNew ? 'Новое событие' : 'Событие',
+    if (!isNew && mode !== 'edit') {
+      var фото = Object.keys(S.tree.media || {}).filter(function (mid) {
+        return S.tree.media[mid].eventId === e.id;
+      });
+      App.modal(e.type || 'Событие',
+        '<div class="view-card">' +
+        '<div class="view-when">' + esc(humanRange(e)) + '</div>' +
+        (e.place ? '<div class="view-row">' + I('pin') + ' ' + esc(e.place) + '</div>' : '') +
+        (e.note ? '<div class="view-note">' + esc(e.note).replace(/\n/g, '<br>') + '</div>' : '') +
+        (фото.length ? '<div class="view-row">' + I('photo') + ' Снимков события: ' + фото.length +
+          ' · папка «' + esc(((S.tree.folders || {})[e.folderId] || {}).name || 'без названия') + '»</div>' : '') +
+        (e.acl && (e.acl.locked || e.acl.level !== 'public')
+          ? '<p class="note">' + I('lock') + ' Событие видно не всем</p>' : '') +
+        '</div>',
+        [
+          { text: 'Добавить фото', fn: function () {
+            self.actions.eventPhotos.call(self, { dataset: { id: e.id } });
+          } },
+          { text: 'Изменить', primary: true, fn: function () { self.eventDialog(id, false, 'edit'); } }
+        ], { replace: true });
+      return;
+    }
+
+    App.modal(isNew ? 'Новое событие' : 'Правка события',
       '<div class="row"><label for="evType">Что произошло</label>' +
       '<input id="evType" value="' + esc(e.type) + '" placeholder="Свадьба, переезд, служба…"></div>' +
-      '<div class="row"><label for="evDate">Когда</label>' +
+      '<div class="row"><label for="evDate">Когда началось</label>' +
       '<input id="evDate" type="date" value="' + esc(dateVal(e.date)) + '"></div>' +
+      '<div class="row"><label for="evEnd">Когда закончилось</label>' +
+      '<input id="evEnd" type="date" value="' + esc(dateVal(e.dateEnd || '')) + '">' +
+      '<span class="note">Можно не заполнять — тогда событие считается однодневным.</span></div>' +
       '<div class="row"><label for="evPlace">Место</label>' +
       '<textarea id="evPlace" class="field-wide" rows="2" ' +
       'placeholder="Город, улица — или выберите точку на карте">' + esc(e.place) + '</textarea></div>' +
@@ -7990,6 +9094,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         { text: 'Готово', primary: true, fn: function () {
           e.type = document.getElementById('evType').value.trim();
           e.date = document.getElementById('evDate').value;
+          e.dateEnd = document.getElementById('evEnd').value;
           e.place = document.getElementById('evPlace').value.trim();
           e.note = document.getElementById('evNote').value.trim();
           if (!e.type && !e.date && !e.place && !e.note) {
@@ -8300,6 +9405,23 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
   function opt(v, t, cur) {
     return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + t + '</option>';
   }
+  /** Дата по-человечески: 5 мая 1991. */
+  function humanDate(iso) {
+    var m = String(iso || '').match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/);
+    if (!m) return iso || '';
+    if (!m[2]) return m[1];
+    var мес = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+               'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'][+m[2] - 1];
+    return (m[3] ? +m[3] + ' ' : '') + мес + ' ' + m[1];
+  }
+
+  /** «5 мая 1991» или «с 1941 по 1945». */
+  function humanRange(e) {
+    if (!e.date && !e.dateEnd) return 'дата не указана';
+    if (e.date && e.dateEnd) return 'с ' + humanDate(e.date) + ' по ' + humanDate(e.dateEnd);
+    return humanDate(e.date || e.dateEnd);
+  }
+
   function dateVal(s) {
     var d = U.parseDate(s);
     if (!d || !d.m || !d.d) return '';
@@ -8327,27 +9449,103 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     }
     return h + '</div>';
   }
+  var FIELD_ICON = { phone: 'phone', email: 'mail', addr: 'pin', link: 'link' };
+  var FIELD_NAME = { phone: 'Телефон', email: 'Почта', addr: 'Адрес', link: 'Ссылка',
+                     text: 'Запись', note: 'Запись' };
+
+  /** Строка списка: сама запись, а не форма ввода. Раньше каждая строка
+      была набором полей вместе с выбором «кому видно» — вкладка выглядела
+      как склад. Теперь видно значение, а правка открывается отдельно. */
   function fieldRow(f) {
-    var isNote = f.type === 'text' || f.type === 'note';
-    return '<div class="list-item" style="flex-wrap:wrap">' +
-      '<div class="li-main" style="flex:1 1 100%">' +
-      // адрес длинный — ему отдельная строка на всю ширину и в несколько строк
-      (f.type === 'addr'
-        ? '<div class="inline"><input data-f="' + f.id + '.label" value="' + esc(f.label) +
-          '" placeholder="Название" style="max-width:40%">' + micBtn('f:' + f.id) + '</div>' +
-          '<textarea class="field-wide" data-f="' + f.id + '.value" data-kind="addr" rows="2" ' +
-          'placeholder="Индекс, область, район, населённый пункт, улица, дом, квартира">' +
-          esc(f.value) + '</textarea>'
-        : '<div class="inline"><input data-f="' + f.id + '.label" value="' + esc(f.label) +
-          '" placeholder="Название" style="max-width:40%">' +
-          '<input data-f="' + f.id + '.value" data-kind="' + esc(f.type) + '" value="' + esc(f.value) +
-          '" placeholder="' + (f.type === 'phone' ? '+7 999 123-45-67' : 'Значение') +
-          '"' + (f.type === 'phone' ? ' type="tel" inputmode="tel"' : '') + '>' +
-          micBtn('f:' + f.id) + '</div>') +
-      '<div class="inline" style="margin-top:5px">' + aclSelect('f:' + f.id, f.acl) +
-      '<button class="btn btn-sm btn-danger" data-act="delField" data-id="' + f.id + '">Удалить</button></div>' +
-      '</div></div>';
+    var закрыта = f.acl && (f.acl.locked || f.acl.level !== 'public');
+    var подпись = (f.type === 'text' || f.type === 'note') ? (f.label || 'Запись')
+      : (f.label || FIELD_NAME[f.type] || '');
+    return '<div class="list-item fld-row" data-act="viewField" data-id="' + esc(f.id) + '" tabindex="0">' +
+      '<div class="mini-ph">' + I(FIELD_ICON[f.type] || 'note') + '</div>' +
+      '<div class="li-main"><div class="fld-val">' + esc(f.value || '—') + '</div>' +
+      '<div class="li-sub">' + esc(подпись) +
+      (f.type === 'addr' && f.lat != null ? ' · отмечен на карте' : '') + '</div></div>' +
+      (закрыта ? '<span class="ev-lock" title="Ограниченный доступ">' + I('lock') + '</span>' : '') +
+      '<button class="btn btn-sm" data-act="editField" data-id="' + esc(f.id) +
+      '" title="Изменить" aria-label="Изменить">' + I('pencil') + '</button>' +
+      '</div>';
   }
+
+  /** Окно записи: сначала показываем, и только по кнопке — правка. */
+  Sheet.prototype.fieldDialog = function (id, mode) {
+    var self = this, App = global.App;
+    var p = S.person(this.personId);
+    var f = (p.fields || []).filter(function (x) { return x.id === id; })[0];
+    if (!f) return;
+    var заметка = f.type === 'text' || f.type === 'note';
+    var имя = (f.label || FIELD_NAME[f.type] || 'Запись');
+
+    if (mode !== 'edit') {
+      var ссылка = f.type === 'link' && /^https?:\/\//i.test(f.value)
+        ? '<a href="' + esc(f.value) + '" target="_blank" rel="noopener">' + esc(f.value) + '</a>'
+        : f.type === 'phone' ? '<a href="tel:' + esc(f.value.replace(/[^\d+]/g, '')) + '">' + esc(f.value) + '</a>'
+        : f.type === 'email' ? '<a href="mailto:' + esc(f.value) + '">' + esc(f.value) + '</a>'
+        : esc(f.value || '—');
+      App.modal(имя,
+        '<div class="view-card">' +
+        '<div class="view-main">' + ссылка + '</div>' +
+        (f.type === 'addr' && f.lat != null
+          ? '<p class="note">Точка на карте: ' + (+f.lat).toFixed(5) + ', ' + (+f.lng).toFixed(5) + '</p>'
+          : '') +
+        (f.acl && (f.acl.locked || f.acl.level !== 'public')
+          ? '<p class="note">' + I('lock') + ' Запись видна не всем</p>' : '') +
+        '</div>',
+        [{ text: 'Изменить', primary: true, fn: function () { self.fieldDialog(id, 'edit'); } }],
+        { replace: true });
+      return;
+    }
+
+    App.modal('Правка: ' + имя,
+      (заметка ? '<div class="row"><label for="fdLabel">Название</label>' +
+        '<input id="fdLabel" value="' + esc(f.label) + '" placeholder="Служба в армии, прозвище…"></div>' : '') +
+      '<div class="row"><label for="fdVal">' + esc(заметка ? 'Текст' : имя) + '</label>' +
+      (f.type === 'addr' || заметка
+        ? '<textarea id="fdVal" class="field-wide" rows="' + (заметка ? 4 : 2) + '">' + esc(f.value) + '</textarea>'
+        : '<input id="fdVal" value="' + esc(f.value) + '"' +
+          (f.type === 'phone' ? ' type="tel" inputmode="tel" placeholder="+7 999 123-45-67"' : '') +
+          (f.type === 'email' ? ' type="email" placeholder="почта@пример.рф"' : '') +
+          (f.type === 'link' ? ' placeholder="https://…"' : '') + '>') + '</div>' +
+      (f.type === 'addr' ? '<div class="row"><label>На карте</label><div id="fdMap">' +
+        mapRow('f:' + f.id, f) + '</div></div>' : '') +
+      (S.isAdmin() ? '<div class="row"><label>Кому видно</label>' +
+        '<div class="acl-ctl">' + aclSelect('f:' + f.id, f.acl) + '</div></div>' : ''),
+      [
+        { text: 'Удалить', danger: true, fn: function () {
+          self.actions.delField.call(self, { dataset: { id: f.id } });
+        } },
+        { text: 'Готово', primary: true, fn: function () {
+          var lab = document.getElementById('fdLabel');
+          if (lab) f.label = lab.value.trim();
+          f.value = document.getElementById('fdVal').value.trim();
+          if (!f.value && !f.label) {
+            p.fields = (p.fields || []).filter(function (x) { return x.id !== f.id; });
+          }
+          S.updatePerson(p.id, {});
+          App.closeAllModals();
+          self.renderBody();
+          self.onChange();
+        } }
+      ], { replace: true });
+
+    var body = document.getElementById('modalBack');
+    self.bindAclSelects(body);
+    body.querySelectorAll('[data-act]').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var act = b.dataset.act;
+        if (self.actions[act]) self.actions[act].call(self, b);
+      });
+    });
+    setTimeout(function () {
+      var el = document.getElementById('fdVal');
+      if (el) el.focus();
+    }, 60);
+  };
 
   global.PersonSheet = Sheet;
   global.ACL_LEVELS = ACL_LEVELS;
@@ -8360,7 +9558,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '21', BUILD_DATE = '5 ноября 2026';
+  var BUILD = '22', BUILD_DATE = '27 ноября 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -9398,6 +10596,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     },
 
     /* ============ календарь ============ */
+    /* ползунок с подписью — такой же, как в настройках оформления */
     openCalendar: function () {
       var self = this;
       this.modal('Ближайшие даты', '<div id="calHost"></div>', []);
@@ -9406,6 +10605,11 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     renderCalendar: function (host) {
       if (!host) return;
       var self = this, p = S.prefs;
+      function calRange(label, id, min, max, v, unit) {
+        return '<div class="set-row"><span>' + label + '</span><span class="inline">' +
+          '<input type="range" id="' + id + '" min="' + min + '" max="' + max + '" value="' + v +
+          '" data-unit="' + unit + '"><output>' + v + ' ' + unit + '</output></span></div>';
+      }
       p.calShow = p.calShow || { birth: true, memory: true, wedding: true, event: true };
       p.calNotify = p.calNotify || { birth: true, memory: true, wedding: true, event: false };
       var KINDS = [
@@ -9416,21 +10620,39 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       ];
       var up = S.upcoming(120);
 
-      var pick = '<div class="set-card" style="margin-bottom:14px"><h3>Какие даты помнить</h3>' +
-        '<table class="data cal-kinds"><thead><tr><th></th><th>Показывать</th><th>Напоминать</th></tr></thead><tbody>' +
-        KINDS.map(function (k) {
-          return '<tr><td>' + k[1] + '</td>' +
-            '<td><input type="checkbox" data-show="' + k[0] + '"' +
-            (p.calShow[k[0]] !== false ? ' checked' : '') + '></td>' +
-            '<td><input type="checkbox" data-notify="' + k[0] + '"' +
-            (p.calNotify[k[0]] ? ' checked' : '') + '></td></tr>';
-        }).join('') + '</tbody></table>' +
-        '<div class="set-row" style="margin-top:10px"><span>Показывать ближайшие даты на главном экране</span>' +
+      var c = p.cal = p.cal || {};
+      /* Настройки ушли вниз: сверху человек хочет видеть сам календарь,
+         а не таблицу галочек. Блок компактный, в одну строку на вид даты. */
+      var pick = '<details class="cal-opts"><summary>Что показывать и как выглядит</summary>' +
+        '<div class="cal-opts-body">' +
+        '<div class="sect-title">Какие даты помнить</div>' +
+        '<div class="cal-kind-row">' + KINDS.map(function (k) {
+          return '<label class="cal-kind"><input type="checkbox" data-show="' + k[0] + '"' +
+            (p.calShow[k[0]] !== false ? ' checked' : '') + '><span>' + k[1] + '</span>' +
+            '<label class="cal-bell" title="Напоминать"><input type="checkbox" data-notify="' + k[0] + '"' +
+            (p.calNotify[k[0]] ? ' checked' : '') + '><span>напоминать</span></label></label>';
+        }).join('') + '</div>' +
+        '<div class="set-row"><span>Ближайшие даты на главном экране</span>' +
         '<input type="checkbox" id="calHome"' + (p.homeDates !== false ? ' checked' : '') + '></div>' +
         '<div class="btn-row"><button class="btn btn-sm" id="calNotify">Включить напоминания</button></div>' +
-        '<p class="note">Напоминание приходит за день и в сам день.</p></div>';
+        '<p class="note">Напоминание приходит за день и в сам день.</p>' +
+        '<div class="sect-title">Вид календаря</div>' +
+        calRange('Размер ячейки', 'calCell', 60, 200, c.cell || 86, 'px') +
+        calRange('Размер подписей', 'calFont', 8, 18, c.font || 10, 'px') +
+        calRange('Размер числа', 'calNum', 9, 22, c.num || 12, 'px') +
+        calRange('Толщина рамки', 'calBw', 0, 5, c.borderW == null ? 1 : c.borderW, 'px') +
+        '<div class="set-row"><span>Цвет ячейки</span><div class="color-pick">' +
+        '<input type="color" id="calBg" value="' + (c.bg || '#fffdf8') + '">' +
+        '<button class="btn btn-sm" data-calreset="bg">Как было</button></div></div>' +
+        '<div class="set-row"><span>Цвет рамки</span><div class="color-pick">' +
+        '<input type="color" id="calBd" value="' + (c.border || '#ddd3c0') + '">' +
+        '<button class="btn btn-sm" data-calreset="border">Как было</button></div></div>' +
+        '<div class="set-row"><span>Цвет подписей</span><div class="color-pick">' +
+        '<input type="color" id="calFg" value="' + (c.fg || '#5d554a') + '">' +
+        '<button class="btn btn-sm" data-calreset="fg">Как было</button></div></div>' +
+        '</div></details>';
 
-      host.innerHTML = pick + this.monthGrid() + (up.length
+      host.innerHTML = this.monthGrid() + (up.length
         ? '<div class="sect-title">Ближайшие даты</div>' + up.map(function (e) {
             var when = e.in === 0 ? 'сегодня' : e.in === 1 ? 'завтра' : 'через ' + e.in + ' дн.';
             return '<div class="cal-day" data-person="' + esc(e.person.id) + '">' +
@@ -9441,13 +10663,15 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
               (e.age ? ' · ' + e.age + ' лет' : '') + '</div></div>' +
               '<span class="chip' + (e.in <= 3 ? ' cal-soon' : '') + '">' + when + '</span></div>';
           }).join('')
-        : '<div class="empty">Ближайших дат нет.<br>Они появятся, когда будут заполнены даты рождения и события.</div>');
+        : '<div class="empty">Ближайших дат нет.<br>Они появятся, когда будут заполнены даты рождения и события.</div>') +
+        pick;
+      this.applyCalStyle();
 
       this.bindMonth(host);
       host.querySelectorAll('.cal-day[data-person]').forEach(function (d) {
         d.addEventListener('click', function () {
           self.showTab('tree');
-          self.tree.reveal(d.dataset.person);
+          self.tree.flash(d.dataset.person);
           self.sheet.open(d.dataset.person);
         });
       });
@@ -9471,6 +10695,27 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         p.homeDates = this.checked;
         S.savePrefs();
         self.paintHomeDates();
+      });
+      var calBind = function (id, поле) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', function () {
+          p.cal[поле] = el.type === 'range' ? +el.value : el.value;
+          var out = el.parentNode.querySelector('output');
+          if (out) out.textContent = el.value + (el.dataset.unit || '');
+          S.savePrefs();
+          self.applyCalStyle();
+        });
+      };
+      calBind('calCell', 'cell'); calBind('calFont', 'font'); calBind('calNum', 'num');
+      calBind('calBw', 'borderW'); calBind('calBg', 'bg'); calBind('calBd', 'border');
+      calBind('calFg', 'fg');
+      host.querySelectorAll('[data-calreset]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          p.cal[b.dataset.calreset] = '';
+          S.savePrefs();
+          self.renderCalendar(host);
+        });
       });
       var btn = document.getElementById('calNotify');
       if (btn) btn.addEventListener('click', function () {
@@ -9507,9 +10752,11 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           (list.length ? ' data-day="' + d + '"' : '') + '>' +
           '<span class="cal-num">' + d + '</span>' +
           list.slice(0, 3).map(function (e) {
+            // фамилия сверху, имя под ней: так в списке читается, кто это
             return '<span class="cal-mark ' + e.kind + '" title="' +
               esc(S.fullName(e.person) + ' — ' + self.kindName(e)) + '">' +
-              esc(S.callName(e.person)) + '</span>';
+              '<b>' + esc(e.person.surname || '—') + '</b>' +
+              '<i>' + esc(e.person.given || '') + '</i></span>';
           }).join('') +
           (list.length > 3 ? '<span class="cal-more">ещё ' + (list.length - 3) + '</span>' : '') +
           '</div>';
@@ -9527,6 +10774,20 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           return '<div class="cal-wd">' + w + '</div>';
         }).join('') + cells + '</div>';
     },
+    /** Вид сетки: размеры и цвета живут в переменных CSS. */
+    applyCalStyle: function () {
+      var c = (S.prefs && S.prefs.cal) || {};
+      var g = document.querySelector('.cal-grid');
+      if (!g) return;
+      g.style.setProperty('--cal-cell', (c.cell || 86) + 'px');
+      g.style.setProperty('--cal-font', (c.font || 10) + 'px');
+      g.style.setProperty('--cal-num', (c.num || 12) + 'px');
+      g.style.setProperty('--cal-bw', (c.borderW == null ? 1 : c.borderW) + 'px');
+      g.style.setProperty('--cal-bg', c.bg || 'var(--paper-2)');
+      g.style.setProperty('--cal-bd', c.border || 'var(--line)');
+      g.style.setProperty('--cal-fg', c.fg || 'var(--ink-soft)');
+    },
+
     /** что отмечено в этом месяце: ключ — число, значение — список дат */
     monthMarks: function (year, month) {
       var self = this, out = {};
@@ -9623,8 +10884,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       }).join('');
       box.querySelectorAll('[data-person]').forEach(function (b) {
         b.addEventListener('click', function () {
+          /* Дерево остаётся как стояло: человека просто отмечаем и мигаем
+             его эскизом. Раньше оно перестраивалось и уезжало с экрана. */
           self.showTab('tree');
-          self.tree.reveal(b.dataset.person);
+          self.tree.flash(b.dataset.person);
           self.sheet.open(b.dataset.person);
         });
       });
@@ -9650,12 +10913,19 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     /* ============ карта ============ */
     openMap: function () {
       var self = this;
-      this.modal('Карта мест', '<div id="mapModalHost" style="height:58vh;position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--line)"></div>' +
-        '<p class="note" style="margin-top:10px">Точки берутся из координат, указанных в карточках: место рождения, смерти и событий.</p>', []);
+      this.modal('Карта мест',
+        this.mapFilterHtml() +
+        '<div id="mapModalHost" style="height:58vh;position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--line)"></div>' +
+        '<p class="note" style="margin-top:10px">Точки берутся из координат в карточках: ' +
+        'место рождения, место смерти, адрес проживания и события.</p>', [], { wide: true });
       var m = new global.MiniMap(document.getElementById('mapModalHost'));
       this.mapModal = m;
       m.setPins(this.pins());
       m.fit();
+      this.bindMapFilter(document.getElementById('modalBack'), function () {
+        m.setPins(self.pins());
+        m.fit();
+      });
       // метка на карте — вход в карточку человека
       m.onPin = function (pin) {
         self.closeAllModals();
@@ -9666,6 +10936,15 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     },
     renderMapPane: function () {
       var host = document.getElementById('mapCanvas');
+      var bar = document.getElementById('mapFilter');
+      var self0 = this;
+      if (bar) {
+        bar.innerHTML = this.mapFilterHtml();
+        this.bindMapFilter(bar, function () {
+          self0.map.setPins(self0.pins());
+          self0.map.fit();
+        });
+      }
       if (!this.map) this.map = new global.MiniMap(host);
       var pins = this.pins();
       this.map.setPins(pins);
@@ -9678,11 +10957,37 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       };
     },
     pins: function () {
-      return S.places().map(function (x) {
+      var show = (S.prefs && S.prefs.mapShow) || {};
+      var имя = { birth: 'место рождения', death: 'место смерти',
+                  home: 'адрес проживания', event: 'событие' };
+      return S.places().filter(function (x) {
+        return show[x.kind] !== false;
+      }).map(function (x) {
         return {
           lat: x.lat, lng: x.lng, kind: x.kind, place: x.place, personId: x.person.id,
-          label: S.fullName(x.person) + ' — ' + (x.kind === 'birth' ? 'рождение' : x.kind === 'death' ? 'смерть' : x.kind)
+          label: S.fullName(x.person) + ' — ' + (x.title || имя[x.kind] || x.kind)
         };
+      });
+    },
+
+    /** Переключатели «что показывать» над картой. */
+    mapFilterHtml: function () {
+      var show = S.prefs.mapShow = S.prefs.mapShow || {};
+      var виды = [['birth', 'Места рождения'], ['death', 'Места смерти'],
+                  ['home', 'Адреса проживания'], ['event', 'События']];
+      return '<div class="map-filter">' + виды.map(function (k) {
+        return '<label class="cal-kind"><input type="checkbox" data-map="' + k[0] + '"' +
+          (show[k[0]] !== false ? ' checked' : '') + '><span>' + k[1] + '</span></label>';
+      }).join('') + '</div>';
+    },
+    bindMapFilter: function (host, onChange) {
+      var self = this;
+      host.querySelectorAll('[data-map]').forEach(function (c) {
+        c.addEventListener('change', function () {
+          S.prefs.mapShow[c.dataset.map] = c.checked;
+          S.savePrefs();
+          onChange();
+        });
       });
     },
 
@@ -9809,6 +11114,31 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         sayHint();
       });
       document.getElementById('arGiv').addEventListener('input', sayHint);
+
+      /* Отчество подставляем само, когда известно имя отца: для ребёнка —
+         по этому человеку (если он мужчина), для брата или сестры — по их
+         общему отцу. Поле обычное, предложенное отчество можно переписать. */
+      function отецДля(rel) {
+        if (rel === 'child') return p.sex !== 'F' ? p : (S.spousesOf(p.id).filter(function (x) {
+          return x.sex !== 'F';
+        })[0] || null);
+        if (rel === 'sibling') return S.parentsOf(p.id).filter(function (x) { return x.sex !== 'F'; })[0] || null;
+        return null;
+      }
+      var patEl = document.getElementById('arPat');
+      var предложено = '';
+      function предложитьОтчество() {
+        var f = отецДля(relSel.value);
+        var sex = document.getElementById('arSex').value;
+        var v = f ? U.patronymicFrom(f.given, sex) : '';
+        if (patEl.value && patEl.value !== предложено) return;   // человек вписал своё
+        patEl.value = v;
+        предложено = v;
+        patEl.title = v ? 'Подставлено по имени отца: ' + S.callName(f) : '';
+      }
+      relSel.addEventListener('change', предложитьОтчество);
+      document.getElementById('arSex').addEventListener('change', предложитьОтчество);
+      предложитьОтчество();
       sayHint();
       setTimeout(function () {
         var el = document.getElementById('arGiv');
@@ -10019,7 +11349,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         tabs.map(function (t) {
           return '<button data-s="' + t[0] + '" aria-selected="' + (t[0] === which) + '">' + t[1] + '</button>';
         }).join('') + '</div><div id="setBody"></div>';
-      this.modal('Настройки', html, [], { wide: true, replace: !!isRestore });
+      this.modal('Настройки', html, [], { wide: true, cls: 'settings', replace: !!isRestore });
       document.getElementById('setTabs').addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
         if (!b) return;
@@ -10078,13 +11408,38 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
               return '<option value="' + v[0] + '"' +
                 (p.treeImageFit === v[0] ? ' selected' : '') + '>' + v[1] + '</option>';
             }).join('') + '</select></div>' +
-            rng('Приглушить картинку', 'stBgFade', 0, 90, p.treeImageFade == null ? 35 : p.treeImageFade, '%')
+            rng('Приглушить картинку', 'stBgFade', 0, 90, p.treeImageFade == null ? 35 : p.treeImageFade, '%') +
+            rng('Размер картинки', 'stBgZoom', 50, 300, p.treeImageZoom || 100, '%')
             : '') +
           rng('Размер текста в программе', 'stUi', 11, 20, p.ui.fontSize, 'px') +
           rng('Размер текста вкладок', 'stTab', 11, 20, p.ui.tabSize, 'px') +
           rng('Размер значков в панели', 'stIcon', 13, 30, p.ui.iconSize || 17, 'px') +
           '</div>' +
 
+          '<div class="set-card"><h3>Линии и вкладки</h3>' +
+          '<div class="set-row"><span>Цвет линий связи</span><div class="color-pick">' +
+          '<input type="color" id="stLineC" value="' + (p.lineColor || '#a69c89') + '">' +
+          '<button class="btn btn-sm" id="stLineReset">Как было</button></div></div>' +
+          rng('Толщина линий', 'stLineW', 1, 6, p.lineWidth || 2, 'px') +
+          rng('Скругление поворотов', 'stBend', 0, 24, p.bend || 0, 'px') +
+          '<p class="note">Ноль — прямые углы, как на чертеже.</p>' +
+          '<div class="set-row"><span>Цвет активной вкладки</span><div class="color-pick">' +
+          '<input type="color" id="stTabBg" value="' + (p.tabBg || p.accent) + '">' +
+          '<button class="btn btn-sm" id="stTabBgReset">Как было</button></div></div>' +
+          '<div class="set-row"><span>Цвет текста вкладок</span><div class="color-pick">' +
+          '<input type="color" id="stTabFg" value="' + (p.tabFg || '#241f1a') + '">' +
+          '<button class="btn btn-sm" id="stTabFgReset">Как было</button></div></div>' +
+          '<div class="set-row"><span>Объёмные вкладки</span>' +
+          '<input type="checkbox" id="stTabs3d"' + (p.tabs3d !== false ? ' checked' : '') + '></div>' +
+          '<div class="set-row"><span>Рамка выбранного человека</span><div class="color-pick">' +
+          '<input type="color" id="stRing" value="' + (p.focusRing || p.accent) + '">' +
+          '<button class="btn btn-sm" id="stRingReset">Как было</button></div></div>' +
+          '<div class="set-row"><span>Светлая кромка у траурной полосы</span>' +
+          '<input type="checkbox" id="stMournEdge"' + (p.mournEdge !== false ? ' checked' : '') + '></div>' +
+          '<div class="set-row"><span>Шарики в день рождения</span>' +
+          '<input type="checkbox" id="stBalloons"' + (p.birthBalloons !== false ? ' checked' : '') + '></div>' +
+          '<p class="note">Шарики появляются на эскизе живого человека в его день рождения.</p>' +
+          '</div>' +
           '<div class="set-card"><h3>Окошки людей в дереве</h3>' +
           '<div class="set-row"><span>Форма</span><select id="stShape">' +
           ['rounded:Скруглённый прямоугольник', 'circle:Капсула'].map(function (x) {
@@ -10119,6 +11474,25 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           'у остальных членов семьи дерево останется таким, каким они его настроили.</p></div>' +
           '</div>';
 
+        bindRange('stLineW', function (v) { p.lineWidth = v; });
+        bindRange('stBend', function (v) { p.bend = v; });
+        var bgZoom = document.getElementById('stBgZoom');
+        if (bgZoom) bindRange('stBgZoom', function (v) { p.treeImageZoom = v; });
+        var цвет = function (id, поле, сброс) {
+          var el = document.getElementById(id);
+          if (el) el.addEventListener('input', function () { p[поле] = this.value; apply(); });
+          var r = document.getElementById(сброс);
+          if (r) r.addEventListener('click', function () { p[поле] = ''; apply(); self.setPane('look'); });
+        };
+        цвет('stLineC', 'lineColor', 'stLineReset');
+        цвет('stTabBg', 'tabBg', 'stTabBgReset');
+        цвет('stTabFg', 'tabFg', 'stTabFgReset');
+        цвет('stRing', 'focusRing', 'stRingReset');
+        document.getElementById('stTabs3d').addEventListener('change', function () { p.tabs3d = this.checked; apply(); });
+        document.getElementById('stMournEdge').addEventListener('change', function () { p.mournEdge = this.checked; apply(); });
+        document.getElementById('stBalloons').addEventListener('change', function () {
+          p.birthBalloons = this.checked; apply(); self.tree.render();
+        });
         bindRange('stUi', function (v) { p.ui.fontSize = v; });
         bindRange('stTab', function (v) { p.ui.tabSize = v; });
         bindRange('stIcon', function (v) { p.ui.iconSize = v; });
@@ -10232,11 +11606,18 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           '<button class="btn btn-sm" id="exSvg">Схема SVG</button>' +
           '<button class="btn btn-sm" id="exPdf">Печать / PDF</button>' +
           '</div><div class="note" id="exState" style="margin-top:8px"></div></div>' +
+          '<div class="set-card"><h3>Навести порядок</h3>' +
+          '<p class="note">Если файл с деревом когда-то разобрался неправильно, в списке людей ' +
+          'оседают технические строки вместо имён. Проверка найдёт такие записи и уберёт их.</p>' +
+          '<div class="btn-row"><button class="btn btn-sm" id="dtJunk">Найти мусорные записи</button></div>' +
+          '<p class="note" id="dtJunkSay"></p></div>' +
+          (S.isAdmin() ?
           '<div class="set-card"><h3>Очистить дерево</h3>' +
           '<p class="note">Убирает всех людей, связи и вложенные файлы с этого устройства. ' +
           'Настройки оформления и список пользователей останутся. ' +
+          'Доступно только администратору и только по паролю. ' +
           'Сначала сохраните копию, если данные ещё нужны.</p>' +
-          '<div class="btn-row"><button class="btn btn-sm btn-danger" id="dtWipe">Очистить дерево</button></div></div>' +
+          '<div class="btn-row"><button class="btn btn-sm btn-danger" id="dtWipe">Очистить дерево</button></div></div>' : '') +
           (S.isAdmin() ?
             '<div class="set-card"><h3>Откат изменений</h3>' +
             '<p class="note">Программа сама сохраняет состояние дерева: перед приёмом чужих правок, ' +
@@ -10311,8 +11692,47 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
               self.saveFile(blob, fname('zip'));
             });
         });
-        document.getElementById('dtWipe').addEventListener('click', function () {
+        document.getElementById('dtJunk').addEventListener('click', function () {
+          var say = document.getElementById('dtJunkSay');
+          var junk = S.persons().filter(global.IO.looksLikeJunk);
+          if (!junk.length) { say.textContent = 'Мусорных записей нет — в списке только люди.'; return; }
+          say.innerHTML = 'Нашлось: <b>' + junk.length + '</b>. Например: ' +
+            esc(junk.slice(0, 3).map(function (x) {
+              return (x.surname || x.given || '').slice(0, 40);
+            }).join(' · ')) + '…';
+          self.confirm('Убрать ' + junk.length + ' ' +
+            plural(junk.length, 'мусорную запись', 'мусорные записи', 'мусорных записей') + '?',
+            'Это строки из неверно разобранного файла, а не люди. Настоящие персоны останутся на месте.',
+            function () {
+              if (global.History) global.History.snapshot('перед уборкой мусорных записей');
+              junk.forEach(function (x) { S.removePerson(x.id); });
+              S.log('delete', 'Убрано мусорных записей: ' + junk.length);
+              S.save();
+              self.closeModal();
+              self.tree.render();
+              self.toast('Убрано записей: ' + junk.length);
+            });
+        });
+        var wipeBtn = document.getElementById('dtWipe');
+        if (wipeBtn) wipeBtn.addEventListener('click', function () {
           var n = S.persons().length, f = S.allMedia().length;
+          /* Очистка необратима, поэтому спрашиваем пароль: случайное нажатие
+             или чужие руки за вашим компьютером дерево не сотрут. */
+          var me = (S.users || []).filter(function (u) {
+            return u.id === (S.session || {}).userId;
+          })[0];
+          if (!me) { self.toast('Войдите заново: не вижу, кто вы'); return; }
+          self.prompt('Пароль администратора', 'Очистка дерева необратима. ' +
+            'Введите свой пароль, чтобы подтвердить.', '', function (pass) {
+            if (!pass) return;
+            S.auth(me.login, pass).then(function (ok) {
+              if (!ok) { self.toast('Пароль не подошёл — дерево на месте'); return; }
+              self.wipeTree(n, f);
+            });
+          }, 'password');
+        });
+
+        this.wipeTree = function (n, f) {
           self.confirm('Очистить дерево?',
             'Будет удалено: ' + n + ' ' + plural(n, 'человек', 'человека', 'человек') +
             ' и ' + f + ' ' + plural(f, 'файл', 'файла', 'файлов') + '. Отменить нельзя.' +
@@ -10339,7 +11759,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
               self.showTab('tree');
               self.toast('Дерево очищено');
             });
-        });
+        };
         document.getElementById('imGed').addEventListener('click', function () { self.importFile('ged'); });
         document.getElementById('imTxt').addEventListener('click', function () { self.importFile('txt'); });
         document.getElementById('imJson').addEventListener('click', function () { self.importFile('json'); });
@@ -10963,11 +12383,20 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         var r = new FileReader();
         r.onload = function () {
           var incoming;
+          /* Смотрим, что внутри файла, а не на какую кнопку нажали. Выгрузку
+             GEDCOM, открытую кнопкой «Из текста», программа раньше разбирала
+             построчно, и каждая строка файла становилась «человеком». */
+          var вид = global.IO.sniff(r.result);
           try {
-            if (kind === 'ged') incoming = global.IO.importGEDCOM(r.result);
-            else if (kind === 'json') incoming = JSON.parse(r.result);
+            if (вид === 'ged') incoming = global.IO.importGEDCOM(r.result);
+            else if (вид === 'json') incoming = JSON.parse(r.result);
             else incoming = global.IO.importText(r.result);
           } catch (e) { self.toast('Файл не разобрался: ' + e.message); return; }
+          if (вид !== kind && !(kind === 'json' && вид === 'json')) {
+            self.toast(вид === 'ged' ? 'Файл оказался в формате GEDCOM — разобрал как GEDCOM'
+                     : вид === 'json' ? 'Файл оказался полной копией — разобрал как копию'
+                     : 'Файл оказался простым списком — разобрал построчно');
+          }
           self.applyImport(incoming, f.name, null);
         };
         r.readAsText(f, 'utf-8');
@@ -10995,23 +12424,93 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       });
     },
 
-    /** Заменить дерево загруженным. blobs — вложенные файлы, если они были. */
+    /** Загрузить дерево из файла. Человек выбирает: заменить своё целиком
+        или добавить приехавших людей к тем, кто уже есть. */
     applyImport: function (incoming, fileName, blobs) {
       var self = this;
-      if (global.History) global.History.snapshot('перед загрузкой из файла');
       var n = Object.keys((incoming && incoming.persons) || {}).length;
       if (!n) { this.toast('В файле не нашлось ни одной персоны'); return; }
       var users = ((incoming.users || []).length);
+      var было = S.persons().length;
 
-      this.confirm('Загрузить ' + n + ' ' + plural(n, 'персону', 'персоны', 'персон') + '?',
-        'Текущее дерево (' + S.persons().length + ' персон) будет заменено' +
-        (users ? ', вместе с ним приедут ' + users + ' ' +
-          plural(users, 'учётная запись', 'учётные записи', 'учётных записей') : '') +
-        (blobs && blobs.length ? ' и ' + blobs.length + ' ' +
+      this.modal('В файле ' + n + ' ' + plural(n, 'персона', 'персоны', 'персон'),
+        '<p class="note">В вашем дереве сейчас ' + было + ' ' +
+        plural(было, 'персона', 'персоны', 'персон') +
+        (blobs && blobs.length ? ', в файле ещё ' + blobs.length + ' ' +
           plural(blobs.length, 'вложенный файл', 'вложенных файла', 'вложенных файлов') : '') +
-        '. Сначала сохраните копию, если она ещё не сделана.',
-        function () {
-          incoming.changes = incoming.changes || S.tree.changes || [];
+        '.</p>' +
+        '<p class="note"><b>Добавить к дереву</b> — приехавшие люди встанут рядом с вашими. ' +
+        'Тех, у кого совпадают фамилия, имя, отчество и дата рождения, программа считает ' +
+        'одним человеком и только дополняет пустые поля.</p>' +
+        '<p class="note"><b>Заменить всё</b> — ваше дерево стирается целиком: люди, связи, ' +
+        'события, файлы, галерея, корзина и журнал изменений. Отменить нельзя, ' +
+        'сначала сохраните копию.</p>',
+        [
+          { text: 'Добавить к дереву', primary: true, fn: function () {
+            self.closeAllModals();
+            self.doImport(incoming, fileName, blobs, 'merge');
+          } },
+          { text: 'Заменить всё', danger: true, fn: function () {
+            self.closeAllModals();
+            self.confirm('Стереть ваше дерево и загрузить новое?',
+              'Будет удалено: ' + было + ' ' + plural(было, 'персона', 'персоны', 'персон') +
+              ', все файлы, события и журнал изменений. Отменить нельзя.',
+              function () { self.doImport(incoming, fileName, blobs, 'replace'); });
+          } }
+        ], { wide: true });
+    },
+
+    /** Сама загрузка. mode: replace — начисто, merge — к существующему дереву. */
+    doImport: function (incoming, fileName, blobs, mode) {
+      var self = this;
+      if (global.History) global.History.snapshot('перед загрузкой из файла');
+      var n = Object.keys((incoming && incoming.persons) || {}).length;
+      var users = ((incoming.users || []).length);
+
+      if (mode === 'merge') {
+        var put0 = Promise.resolve();
+        (blobs || []).forEach(function (b) {
+          put0 = put0.then(function () { return U.blobPut(b.id, new Blob([b.data])); });
+        });
+        put0.then(function () {
+          var r = global.IO.mergeInto(S.tree, incoming);
+          // файлы и папки из копии тоже переносим
+          Object.keys(incoming.media || {}).forEach(function (mid) {
+            var m = JSON.parse(JSON.stringify(incoming.media[mid]));
+            if (S.tree.media[m.id]) return;
+            if (m.personId && r.map[m.personId]) m.personId = r.map[m.personId];
+            S.tree.media[m.id] = m;
+            var who = m.personId && S.person(m.personId);
+            if (who) { who.media = who.media || []; if (who.media.indexOf(m.id) < 0) who.media.push(m.id); }
+          });
+          Object.keys(incoming.folders || {}).forEach(function (fid) {
+            if (!S.tree.folders[fid]) S.tree.folders[fid] = incoming.folders[fid];
+          });
+          S.log('import', 'К дереву добавлено из файла «' + fileName + '»: ' +
+            r.added + ' ' + plural(r.added, 'человек', 'человека', 'человек') +
+            ', дополнено ' + r.joined);
+          S.save();
+          self.closeAllModals();
+          self.tree.render();
+          self.renderTabs();
+          self.showTab('tree');
+          self.countMissing();
+          self.toast('Добавлено: ' + r.added + ', дополнено: ' + r.joined +
+            ', новых семей: ' + r.families);
+        });
+        return;
+      }
+
+      (function () {
+          /* Замена — значит начисто: прежние события, файлы, галерея, корзина
+             и журнал изменений не должны всплыть в новом дереве. */
+          S.allMedia().forEach(function (m) { U.blobDel(m.id); });
+          (S.trashList() || []).forEach(function (t) { if (t.id) U.blobDel(t.id); });
+          incoming.changes = incoming.changes || [];
+          incoming.media = incoming.media || {};
+          incoming.folders = incoming.folders || {};
+          incoming.trash = incoming.trash || {};
+          incoming.tombstones = incoming.tombstones || {};
           incoming.tabs = incoming.tabs || S.tree.tabs;
           /* В выгрузке из чужой программы (GEDCOM, текст) учётных записей нет,
              и пустой список вытеснял наши: человека выбрасывало из программы
@@ -11046,7 +12545,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
                 (blobs && blobs.length ? ', файлов: ' + blobs.length : ''));
             }
           });
-        });
+      })();
     },
 
     saveFile: function (blob, name) {
@@ -11072,6 +12571,15 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       if (p.treeBg && p.treeBg !== 'auto') root.style.setProperty('--tree-bg', p.treeBg);
       else root.style.setProperty('--tree-bg', 'var(--paper)');
       root.style.setProperty('--tree-fade', ((p.treeImageFade == null ? 35 : p.treeImageFade) / 100));
+      root.style.setProperty('--line-tree', p.lineColor || '');
+      root.style.setProperty('--line-w', (p.lineWidth || 2));
+      root.style.setProperty('--focus-ring', p.focusRing || 'var(--accent)');
+      root.style.setProperty('--tab-bg', p.tabBg || 'var(--accent)');
+      root.style.setProperty('--tab-fg', p.tabFg || 'var(--ink)');
+      root.style.setProperty('--mourn-edge', p.mournEdge === false ? 'transparent' : 'rgba(255,255,255,.75)');
+      root.style.setProperty('--tree-img-scale', ((p.treeImageZoom || 100) / 100));
+      document.body.classList.toggle('tabs-3d', p.tabs3d !== false);
+      if (!p.lineColor) root.style.removeProperty('--line-tree');
       this.paintTreeImage();
     },
 
@@ -11173,14 +12681,31 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           '" data-b="' + i + '">' + esc(b.text) + '</button>';
       }).join('');
       var backLabel = this.modalStack.length ? 'Назад' : 'Закрыть';
-      back.innerHTML = '<div class="modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true">' +
+      /* Широкие окна (календарь, события, фото, откат) умеют растягиваться
+         во весь экран: на большом мониторе разглядывать список в узкой
+         колонке неудобно. Выбор запоминается. */
+      var full = opts.wide && S.prefs && S.prefs.fullModals;
+      back.innerHTML = '<div class="modal' + (opts.wide ? ' wide' : '') +
+        (full ? ' full' : '') + (opts.cls ? ' ' + opts.cls : '') + '" role="dialog" aria-modal="true">' +
         '<div class="modal-head"><h2>' + esc(title) + '</h2>' +
+        (opts.wide ? '<button class="icon-btn" data-full="1" title="' +
+          (full ? 'Вернуть обычный размер' : 'Растянуть на весь экран') + '" aria-label="Размер окна">' +
+          global.Icon(full ? 'minimize' : 'expand') + '</button>' : '') +
         '<button class="icon-btn" data-close="1" aria-label="' + backLabel + '" title="' + backLabel + '">' +
         global.Icon('close') + '</button></div>' +
         '<div class="modal-body">' + body + '</div>' +
         '<div class="modal-foot">' + foot +
         '<button class="btn" data-close="1">' + backLabel + '</button></div></div>';
       back.hidden = false;
+      var fullBtn = back.querySelector('[data-full]');
+      if (fullBtn) fullBtn.addEventListener('click', function () {
+        S.prefs.fullModals = !S.prefs.fullModals;
+        S.savePrefs();
+        var box = back.querySelector('.modal');
+        box.classList.toggle('full', !!S.prefs.fullModals);
+        fullBtn.innerHTML = global.Icon(S.prefs.fullModals ? 'minimize' : 'expand');
+        fullBtn.title = S.prefs.fullModals ? 'Вернуть обычный размер' : 'Растянуть на весь экран';
+      });
       // обещание окна: что сделать, когда его закроют крестиком
       this._onClose = opts.onClose || null;
       back.querySelectorAll('[data-close]').forEach(function (b) {
