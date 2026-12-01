@@ -1513,7 +1513,9 @@ table.data thead th{
 /* ---------- связи: дальние, нажатие, выделение ----------
    Дальняя связь идёт через весь холст и поневоле пересекает чужие линии —
    поэтому у неё свой цвет и пунктир, чтобы её было видно насквозь. */
-#treeLines .lnk-far { stroke: var(--line-far, #d97706); stroke-dasharray: 7 5; opacity: .9; }
+/* Дальняя связь — сплошная, но своего цвета: пунктир рябил в глазах,
+   а цвета достаточно, чтобы отличить её от обычной линии. */
+#treeLines .lnk-far { stroke: var(--line-far, #d97706); opacity: .85; }
 #treeLines .lnk-hit { stroke: transparent; stroke-width: 16; fill: none; cursor: pointer;
   pointer-events: stroke; }
 #treeLines path.is-sel { stroke: var(--line-sel, #e11d48); stroke-width: 3.5; stroke-dasharray: none; opacity: 1; }
@@ -3840,20 +3842,36 @@ table.data thead th{
         }
         /* Дальняя родня: своя дорожка сразу под родителями и другой цвет —
            видно, что эта линия идёт издалека и пересекает остальные. */
-        дальние.forEach(function (k, i) {
-          /* Дальние линии разводим по своим дорожкам: иначе две такие
-             связки легли бы одна на другую и стали неразличимы. Номер
-             дорожки берём от самой пары, чтобы он не прыгал при перерисовке. */
-          var кл = String(ps[0].id) + String(k.id), сум = 0;
+        if (дальние.length) {
+          /* Одна дорога на всю семью: от родителей — в свою полосу, оттуда
+             к детям, и уже над детьми общая перекладина с короткими
+             отводами. Раньше к каждому ребёнку тянулась своя длинная линия,
+             и вместо дерева получалась штриховка. Номер полосы берём от
+             самой пары, чтобы соседние семьи не легли друг на друга. */
+          var кл = String(ps[0].id) + String(дальние[0].id), сум = 0;
           for (var ч = 0; ч < кл.length; ч++) сум = (сум * 31 + кл.charCodeAt(ч)) % 997;
-          var лента = (horiz ? o.x : o.y) + 14 + ((сум + i) % 7) * 8;
-          var pts = horiz
-            ? [{ x: o.x, y: o.y }, { x: лента, y: o.y }, { x: лента, y: k.y + k.h / 2 },
-               { x: k.x + OVER, y: k.y + k.h / 2 }]
-            : [{ x: o.x, y: o.y }, { x: o.x, y: лента }, { x: k.x + k.w / 2, y: лента },
-               { x: k.x + k.w / 2, y: k.y + OVER }];
-          paths.push({ d: poly(pts), cls: 'lnk-parent lnk-far', a: ps[0].id, b: k.id });
-        });
+          var полоса = (horiz ? o.x : o.y) + 16 + (сум % 6) * 9;
+          var центр, бар2;
+          if (horiz) {
+            центр = дальние.reduce(function (a, k) { return a + k.y + k.h / 2; }, 0) / дальние.length;
+            бар2 = Math.min.apply(null, дальние.map(function (k) { return k.x; })) - 22;
+            if (бар2 < полоса + 10) бар2 = полоса + 10;
+          } else {
+            центр = дальние.reduce(function (a, k) { return a + k.x + k.w / 2; }, 0) / дальние.length;
+            бар2 = Math.min.apply(null, дальние.map(function (k) { return k.y; })) - 22;
+            if (бар2 < полоса + 10) бар2 = полоса + 10;
+          }
+          дальние.forEach(function (k) {
+            var pts = horiz
+              ? [{ x: o.x, y: o.y }, { x: полоса, y: o.y }, { x: полоса, y: центр },
+                 { x: бар2, y: центр }, { x: бар2, y: k.y + k.h / 2 },
+                 { x: k.x + OVER, y: k.y + k.h / 2 }]
+              : [{ x: o.x, y: o.y }, { x: o.x, y: полоса }, { x: центр, y: полоса },
+                 { x: центр, y: бар2 }, { x: k.x + k.w / 2, y: бар2 },
+                 { x: k.x + k.w / 2, y: k.y + OVER }];
+            paths.push({ d: poly(pts), cls: 'lnk-parent lnk-far', a: ps[0].id, b: k.id });
+          });
+        }
         return;
       }
       if (L.kind === 'couple') {
@@ -4143,22 +4161,26 @@ table.data thead th{
      подсвечивается, оба её конца обводятся, а если один из них далеко за
      краем экрана — дерево отдаляется ровно настолько, чтобы их было видно
      обоих. Нажатие мимо линий снимает выделение. */
-  Tree.prototype.bindLinks = function () {
-    var self = this;
-    if (this._linksBound) return;
-    this._linksBound = true;
-    this.svg.addEventListener('click', function (e) {
-      var el = e.target;
-      if (!el || !el.getAttribute) return;
-      var a = el.getAttribute('data-a'), b = el.getAttribute('data-b');
-      if (!a || !b) return;
-      e.stopPropagation();
-      self.selectLink(a, b);
-    });
-    this.host.addEventListener('click', function (e) {
-      if (e.target && e.target.closest && e.target.closest('svg')) return;
-      self.clearLink();
-    });
+  Tree.prototype.bindLinks = function () { /* нажатие ловится в панораме */ };
+
+  /** Какая линия под пальцем. Считаем сами: холст с эскизами лежит поверх
+      линий и забирает нажатия себе, а при перетаскивании браузер и вовсе
+      отдаёт все события полотну. Поэтому переводим точку в координаты
+      схемы и спрашиваем у каждой широкой дорожки, попали ли мы в неё. */
+  Tree.prototype.hitLink = function (clientX, clientY) {
+    var rect = this.host.getBoundingClientRect();
+    var x = (clientX - rect.left - this.tx) / this.scale;
+    var y = (clientY - rect.top - this.ty) / this.scale;
+    var pt = this.svg.createSVGPoint ? this.svg.createSVGPoint() : null;
+    if (pt) { pt.x = x; pt.y = y; }
+    var hits = this.svg.querySelectorAll('.lnk-hit');
+    for (var i = 0; i < hits.length; i++) {
+      try {
+        var точка = pt || (global.DOMPoint ? new global.DOMPoint(x, y) : null);
+        if (точка && hits[i].isPointInStroke(точка)) return hits[i];
+      } catch (e) { /* старый браузер — просто не выделяем */ }
+    }
+    return null;
   };
 
   Tree.prototype.clearLink = function () {
@@ -4299,18 +4321,29 @@ table.data thead th{
     var self = this, drag = null, pinch = null;
     this.host.addEventListener('pointerdown', function (e) {
       if (e.target.closest('.node')) return;
-      drag = { x: e.clientX, y: e.clientY, tx: self.tx, ty: self.ty, id: e.pointerId };
+      drag = { x: e.clientX, y: e.clientY, tx: self.tx, ty: self.ty, id: e.pointerId,
+               сдвиг: 0 };
       self.host.setPointerCapture(e.pointerId);
       self.host.classList.add('grabbing');
     });
     this.host.addEventListener('pointermove', function (e) {
       if (pinch) { drag = null; return; }          // идёт щипок — не тащим
       if (!drag || drag.id !== e.pointerId) return;
+      drag.сдвиг = Math.max(drag.сдвиг,
+        Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y));
       self.tx = drag.tx + (e.clientX - drag.x);
       self.ty = drag.ty + (e.clientY - drag.y);
       self.applyTransform();
     });
-    function end() { drag = null; self.host.classList.remove('grabbing'); }
+    function end(e) {
+      /* Нажали и не потащили — значит, целились в линию связи. */
+      if (drag && drag.сдвиг < 6 && e && e.clientX != null) {
+        var l = self.hitLink(e.clientX, e.clientY);
+        if (l) self.selectLink(l.getAttribute('data-a'), l.getAttribute('data-b'));
+        else self.clearLink();
+      }
+      drag = null; self.host.classList.remove('grabbing');
+    }
     this.host.addEventListener('pointerup', end);
     this.host.addEventListener('pointercancel', end);
     this.host.addEventListener('wheel', function (e) {
@@ -10186,7 +10219,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '25', BUILD_DATE = '1 декабря 2026';
+  var BUILD = '26', BUILD_DATE = '1 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
