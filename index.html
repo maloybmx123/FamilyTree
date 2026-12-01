@@ -1520,6 +1520,19 @@ table.data thead th{
   pointer-events: stroke; }
 #treeLines path.is-sel { stroke: var(--line-sel, #e11d48); stroke-width: 3.5; stroke-dasharray: none; opacity: 1; }
 .node.is-linked { outline: 3px solid var(--line-sel, #e11d48); outline-offset: 2px; }
+
+/* ---------- карточка-повтор ----------
+   Человек стоит на схеме один раз — рядом с супругом. На месте среди
+   братьев и сестёр показываем бледный повтор со стрелкой: так семья
+   видна целиком, а длинная линия через весь холст не нужна. */
+.node.is-ghost{
+  opacity:.62; border-style:dashed; box-shadow:none; cursor:pointer;
+}
+.node.is-ghost:hover{ opacity:.85; }
+.node.is-ghost .node-echo{
+  position:absolute; right:4px; top:3px; font-size:12px; line-height:1;
+  color:var(--ink-faint,#8b8275);
+}
 </style>
 </head>
 <body>
@@ -2278,7 +2291,10 @@ table.data thead th{
       if (!p) return;
       var name = this.fullName(p);
       var self = this;
-      (p.media || []).forEach(function (mid) { self.removeMedia(mid, true); });
+      /* Файлы человека уходят в корзину — их ещё можно вернуть. При
+         уборке мусора (quiet) возвращать нечего: там и файлов-то нет,
+         а корзину такие записи засоряли бы сотнями. */
+      (p.media || []).forEach(function (mid) { self.removeMedia(mid, true, !!quiet); });
       delete this.tree.persons[id];
       this.bury(id);
       for (var fid in this.tree.families) {
@@ -2598,6 +2614,10 @@ table.data thead th{
       var t = this.tree.trash || {}, it = t[id];
       if (!it) return false;
       if (it.what === 'media') blobDel(id);
+      /* Надгробие нужно и здесь. Без него второе устройство при следующей
+         сверке привозило эту запись обратно: у него она в корзине всё ещё
+         лежала, и корзина наполнялась заново после каждого обновления. */
+      this.bury(id);
       delete t[id];
       this.save();
       return true;
@@ -3520,6 +3540,27 @@ table.data thead th{
       while (x && шаг++ < 200) x = x.parent;
       if (шаг >= 200) u.parent = null;
     });
+    /* Карточки-повторы. Человек на схеме может стоять только в одном
+       месте — рядом с супругом, в его ветви. Тогда среди своих братьев и
+       сестёр его нет, и к родителям от него тянется длинная линия через
+       весь холст. Большие генеалогические программы делают иначе: на
+       месте среди братьев ставят бледную карточку-повтор с пометкой
+       «он нарисован в другой ветви». Линия становится короткой, а семья
+       видна целиком. */
+    var призраки = [];
+    units.forEach(function (u) {
+      var дети = {};
+      u.ids.forEach(function (id) {
+        S.childrenOf(id).forEach(function (r) { дети[r.id] = 1; });
+      });
+      Object.keys(дети).forEach(function (cid) {
+        var cu = чей[cid];
+        if (!cu || cu.parent === u) return;      // и так стоит под этой парой
+        призраки.push({ ids: [cid], ghost: true, kids: [], w: CARD,
+                        gen: u.gen + 1, parent: u, bloodId: cid });
+      });
+    });
+    units = units.concat(призраки);
     units.forEach(function (u) { if (u.parent) u.parent.kids.push(u); });
     /* Если в записях путаница (например, человек женат на ровеснике своего
        отца), ряд мог получиться вровень с родителями. Поправляем: ребёнок
@@ -3612,6 +3653,17 @@ table.data thead th{
     все.forEach(function (n) {
       var left = n.x - n.w / 2;
       var ряд = PAD + (n.gen - minGen) * LEVEL;
+      if (n.ghost) {
+        var гид = n.ids[0], гп = S.person(гид);
+        if (!гп) return;
+        var гвдоль = PAD + left;
+        var ключ = 'ghost:' + гид;
+        var гc = { id: ключ, realId: гид, person: гп, w: CW, h: CH, role: 'ghost',
+                   x: horiz ? ряд : гвдоль, y: horiz ? гвдоль : ряд };
+        cards.push(гc); placed[ключ] = гc;
+        maxX = Math.max(maxX, гвдоль + CARD);
+        return;
+      }
       n.ids.forEach(function (id, i) {
         var p = S.person(id);
         if (!p || placed[id]) return;
@@ -3646,7 +3698,11 @@ table.data thead th{
       группы.forEach(function (g) {
         var u = чей[g[0]];
         var близ = [], дал = [];
-        дети.forEach(function (c) { (чей[c] && чей[c].parent === u ? близ : дал).push(c); });
+        дети.forEach(function (c) {
+          if (чей[c] && чей[c].parent === u) близ.push(c);
+          else if (placed['ghost:' + c]) близ.push('ghost:' + c);   // стоит повтором
+          else дал.push(c);
+        });
         if (близ.length) links.push({ kind: 'family', far: false, from: g, kids: близ });
         if (дал.length) links.push({ kind: 'family', far: true, from: g, kids: дал });
       });
@@ -4048,11 +4104,15 @@ table.data thead th{
     var self = this, p = c.person, prefs = S.prefs;
     var el = document.createElement('div');
     var radius = prefs.card.shape === 'circle' ? Math.round(c.h / 2) : prefs.card.radius;
+    var повтор = c.role === 'ghost';
     el.className = 'node sex-' + (p.sex || 'U').toLowerCase() +
       (p.id === this.openId ? ' is-open' : '') +
       (c.role === 'loose' ? ' is-loose' : '') +
+      (повтор ? ' is-ghost' : '') +
       (isGone(p) ? ' is-gone' : '');
     if (c.role === 'loose') el.title = 'Родня пока не указана — человек не связан с деревом';
+    if (повтор) el.title = S.fullName(p) + ' — показан(а) здесь как ребёнок своих родителей. ' +
+      'Сам(а) нарисован(а) рядом с супругом; нажмите, чтобы перейти туда.';
     el.style.left = c.x + 'px';
     el.style.top = c.y + 'px';
     el.style.width = c.w + 'px';
@@ -4088,7 +4148,27 @@ table.data thead th{
     if (p.acl && (p.acl.locked || p.acl.level !== 'public')) {
       html += '<span class="node-lock" title="Ограниченный доступ">' + global.Icon('lock') + '</span>';
     }
+    if (повтор) html += '<span class="node-echo" aria-hidden="true">↗</span>';
     el.innerHTML = html;
+
+    /* Повтор — только указатель: ни бывших супругов, ни кнопки «добавить»,
+       ни двойного нажатия. Одно нажатие переносит к настоящей карточке. */
+    if (повтор) {
+      el.addEventListener('click', function () {
+        self.centerOn(c.realId);
+        self.flash(c.realId);
+        if (global.App && global.App.toast) {
+          global.App.toast(S.fullName(p) + ' — нарисован(а) рядом с супругом, переношу туда');
+        }
+      });
+      if (prefs.showPhotos && p.photo) {
+        S.mediaURL(p.photo).then(function (url) {
+          var ph = el.querySelector('.node-ph');
+          if (url && ph) { ph.style.backgroundImage = 'url(' + url + ')'; ph.classList.add('has-img'); ph.innerHTML = ''; }
+        });
+      }
+      return el;
+    }
 
     /* Бывшие супруги: маленькие кружки слева сверху. Нажатие раскрывает
        карточку-подсказку — кто это, годы жизни и куда перейти. Сами они
@@ -5478,10 +5558,13 @@ table.data thead th{
     out.trash = out.trash || {};
     var rtr = remote.trash || {};
     for (var trid in rtr) {
+      // стёрли насовсем позже, чем положили в корзину, — обратно не берём
+      if (graves[trid] && !newer(rtr[trid].at, graves[trid])) continue;
       if (!out.trash[trid] || newer(rtr[trid].at, out.trash[trid].at)) out.trash[trid] = rtr[trid];
     }
     for (var trid2 in out.trash) {
       if (out.media[trid2] || (out.persons[trid2])) delete out.trash[trid2];   // уже вернули
+      else if (graves[trid2] && !newer(out.trash[trid2].at, graves[trid2])) delete out.trash[trid2];
     }
 
     /* --- учётные записи: по id, побеждает более поздняя правка --- */
@@ -10250,7 +10333,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '27', BUILD_DATE = '1 декабря 2026';
+  var BUILD = '29', BUILD_DATE = '1 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -13206,7 +13289,11 @@ table.data thead th{
           incoming.changes = incoming.changes || [];
           incoming.media = incoming.media || {};
           incoming.folders = incoming.folders || {};
-          incoming.trash = incoming.trash || {};
+          /* Корзина не переезжает из файла. Человек её чистит, а в старой
+             выгрузке удалённое всё ещё лежит — и после каждой загрузки
+             дерева корзина наполнялась заново. Это ведро этого устройства,
+             а не часть дерева. */
+          incoming.trash = {};
           incoming.tombstones = incoming.tombstones || {};
           incoming.tabs = incoming.tabs || S.tree.tabs;
           /* В выгрузке из чужой программы (GEDCOM, текст) учётных записей нет,
