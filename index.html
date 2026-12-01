@@ -265,8 +265,11 @@ body.tabs-3d .tabs button[aria-selected="true"] .ico { color: var(--accent-ink);
 .panes { position: relative; flex: 1 1 auto; min-height: 0; }
 .pane { position: absolute; inset: 0; display: none; }
 .pane.active { display: block; }
+/* Отступ сверху и снизу делают не полями, а двумя пустыми полосками:
+   поле мешало шапке таблицы прилипнуть вплотную к верху, и в просвет
+   над ней подглядывали уезжающие строки. */
 .pane-scroll { position: absolute; inset: 0; overflow: auto;
-  padding-block: 16px;
+  padding-block: 0;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
@@ -931,7 +934,9 @@ table.data th .sort-mark { opacity: .45; margin-left: 4px; font-size: 10px; }
 table.data th[aria-sort] { color: var(--ink); font-weight: 700; }
 table.data th[aria-sort] .sort-mark { opacity: 1; color: var(--accent); }
 table.data tbody tr:hover { background: var(--neutral); }
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--paper-2); }
+/* Прокрутку вбок берёт на себя сама вкладка: пока она была здесь, строка
+   заголовков не могла прилипнуть к верху — у неё не было, к чему липнуть. */
+.table-wrap { overflow: visible; border: 1px solid var(--line); border-radius: 12px; background: var(--paper-2); }
 .table-wrap table.data { min-width: 560px; }
 .sort-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
 
@@ -1449,10 +1454,35 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 .fi-sub { font-size: 11px; color: var(--ink-faint); }
 .fi-who { max-width: 230px; }
 @media (max-width: 620px) { .fi-who { max-width: 140px; } }
+
+/* Подпись над отдельной ветвью: она не связана с главным деревом,
+   и без пояснения выглядела бы как обрыв линий. */
+.tree-note{
+  position:absolute; z-index:1; pointer-events:none;
+  font-size:12px; color:var(--ink-soft,#6b6257);
+  background:var(--paper,#f6f1e6); padding:2px 8px; border-radius:7px;
+  border:1px dashed var(--line,#cfc6b8); white-space:nowrap;
+}
+
+
+/* Шапка таблицы и панель галереи остаются на виду при прокрутке:
+   в длинном списке иначе не помнишь, какой столбец где. */
+table.data thead th{
+  position:sticky; top:0; z-index:4;
+  background:var(--paper-2);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.pane-scroll > .files-top{
+  position:sticky; top:0; z-index:6;
+  background:var(--paper);
+  padding-top:2px; padding-bottom:8px;
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.pane-scroll::before, .pane-scroll::after { content: ''; display: block; height: 16px; }
 </style>
 </head>
 <body>
-
 
 <!-- ввод в программу -->
 <div class="gate" id="gate"></div>
@@ -1532,7 +1562,6 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
 <div class="modal-back" id="modalBack" hidden></div>
 <div class="toast" id="toast" hidden></div>
-
 
 <script>/* Семейное Древо — значки.
    Рисованные, одним цветом, тянутся за размером шрифта кнопки.
@@ -2131,6 +2160,8 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         lineColor: '',         // цвет линий связи; пусто — как было задумано
         lineWidth: 2,          // толщина линий связи
         bend: 0,               // скругление поворотов линий, px
+        genUp: 0,              // поколений вверх; 0 — все
+        genDown: 0,            // поколений вниз; 0 — все
         tabBg: '',             // цвет активной вкладки; пусто — цвет выделения
         tabFg: '',             // цвет текста вкладок
         tabs3d: true,          // объёмные вкладки
@@ -2201,7 +2232,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       this.save();
       return p;
     },
-    removePerson: function (id) {
+    removePerson: function (id, quiet) {
       var p = this.tree.persons[id];
       if (!p) return;
       var name = this.fullName(p);
@@ -2225,8 +2256,12 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         var rest = Object.keys(this.tree.persons);
         this.tree.meta.rootId = rest.length ? rest[0] : null;
       }
-      this.log('delete', 'Удалена персона: ' + name, null);
-      this.save();
+      /* При чистке мусора таких удалений сотни: там запись в журнал и
+         сохранение делаются один раз на всех, иначе уходят минуты. */
+      if (!quiet) {
+        this.log('delete', 'Удалена персона: ' + name, null);
+        this.save();
+      }
     },
     fullName: function (p) {
       if (!p) return '';
@@ -2907,8 +2942,12 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     this.svg = opts.svg;                   // слой с линиями
     this.focusId = null;
     this.mode = 'vertical';
-    this.up = 3;                           // поколений вверх
-    this.down = 3;                         // поколений вниз
+    /* Сколько поколений показывать. Ноль в настройках — «все»: дерево
+       рисуется целиком, сколько бы колен ни было. Раньше здесь стояла
+       жёсткая тройка, и в большом дереве человек видел три десятка
+       эскизов из трёхсот, не понимая, куда делись остальные. */
+    this.up = 0;
+    this.down = 0;
     this.scale = 1;
     this.tx = 0; this.ty = 0;
     this.onSelect = opts.onSelect || function () {};
@@ -3104,11 +3143,11 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       c.x = Math.round(c.x - minX + PAD);
       c.y = Math.round(c.y - minY + PAD);
     });
-    return addLoose({
+    return {
       cards: cards, links: links, map: placed,
       w: (maxX - minX) + PAD * 2, h: (maxY - minY) + PAD * 2,
       butterfly: true
-    });
+    };
   };
 
   /* ---------------- укладка по контурам ----------------
@@ -3163,13 +3202,24 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       были видны только в списке персон — человек считал, что они пропали.
       Кладём их отдельным рядом внизу, пунктиром: видно, что они есть,
       и видно, что родня им ещё не прописана. */
-  function addLoose(res) {
+  function addLoose(res, всех) {
     var prefs = S.prefs, CW = prefs.card.w, CH = prefs.card.h;
+    /* Кому не нашлось места на схеме. Когда дерево показано целиком —
+       это все, кого не нарисовали: в списке персон они есть, и пропасть
+       из дерева не должны. Когда человек сам ограничил число поколений,
+       внизу стоят только совсем одинокие: остальные не пропали, они
+       просто дальше, чем он попросил показывать. */
     var loose = S.persons().filter(function (p) {
-      return !res.map[p.id] && !S.parentsOf(p.id).length &&
-             !S.spousesOf(p.id).length && !S.childrenOf(p.id).length;
+      if (res.map[p.id]) return false;
+      if (всех) return true;
+      return !S.parentsOf(p.id).length && !S.spousesOf(p.id).length &&
+             !S.childrenOf(p.id).length;
     });
     if (!loose.length) return res;
+    res.notes = res.notes || [];
+    res.notes.push({ x: 60, y: res.h + 8,
+      text: 'Пока не связаны с деревом — ' + loose.length + ' чел.' });
+    res.h += 30;
     var GAP = 20;
     var perRow = Math.max(3, Math.floor((res.w - 120) / (CW + GAP)) || 3);
     var y0 = res.h + 30;
@@ -3188,8 +3238,11 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     return res;
   }
 
-  Tree.prototype.compute = function () {
-    if (this.mode === 'butterfly') return this.computeButterfly();
+  /** Глубина показа: 0 означает «сколько есть». */
+  function колен(v) { var n = +v; return n > 0 ? n : 99; }
+
+  /* Главная раскладка: ветвь вокруг одного человека. */
+  Tree.prototype.computeMain = function (fid) {
     var self = this, prefs = S.prefs;
     var CW = prefs.card.w, CH = prefs.card.h;
     var mode = this.mode;
@@ -3207,8 +3260,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     var GAP = SLOT - CARD;              // просвет между соседними эскизами
 
     var cards = [], links = [];
-    var focus = S.person(this.focusId);
+    var focus = S.person(fid || this.focusId);
     if (!focus) return { cards: [], links: [], w: 0, h: 0, map: {} };
+    var вверх = колен(prefs.genUp === undefined ? this.up : prefs.genUp);
+    var вниз = колен(prefs.genDown === undefined ? this.down : prefs.genDown);
 
     var placed = {};           // personId -> card
     var used = {};             // кто уже попал в какой-нибудь узел
@@ -3270,13 +3325,13 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       : unitOf(focus.id);
     var root = makeUnit(rootIds, onParents ? -1 : 0);
     root.bloodId = rootIds[0];
-    buildDown(root, this.down + (onParents ? 1 : 0));
+    buildDown(root, вниз + (onParents ? 1 : 0));
 
     /* Предки висят на том же корне. Два дерева с общим корнем укладываются
        порознь, но корень у обоих в нуле — поэтому они стыкуются без зазора
        и без наложения: уровни у них разные. */
     var upRoot = { ids: root.ids, gen: root.gen, w: root.w, kids: [] };
-    buildUp(upRoot, this.up);
+    buildUp(upRoot, вверх);
 
     tidy(root, GAP);
     tidy(upRoot, GAP);
@@ -3341,7 +3396,101 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     var w = PAD * 2 + (mode === 'horizontal' ? (maxGen - minGen) * LEVEL + CW : (maxPos - minPos) + CW);
     var h = PAD * 2 + (mode === 'horizontal' ? (maxPos - minPos) + CH : (maxGen - minGen) * LEVEL + CH);
 
-    return addLoose({ cards: cards, links: links, w: w, h: h, map: placed });
+    return { cards: cards, links: links, w: w, h: h, map: placed };
+  };
+
+  /* ---------------- остальные ветви ----------------
+     В дереве почти всегда есть родня, не связанная с главной ветвью ни
+     одной линией: вторая фамилия, семья свата, однофамильцы из архива.
+     Такие люди числятся в списке, но на схеме им не за что зацепиться,
+     и человек считает, что они пропали. Каждую такую ветвь укладываем
+     тем же способом и ставим ниже главной, с подписью. */
+  Tree.prototype.addBranches = function (res) {
+    var self = this;
+    res.notes = res.notes || [];
+    var y = res.h + 10, ширина = res.w, круг = 0;
+
+    function осталось() {
+      return S.persons().filter(function (p) { return !res.map[p.id]; });
+    }
+    /* Начинать ветвь лучше со старшего: тогда она ляжет сверху вниз,
+       как и главное дерево, а не с середины. */
+    function старший(список, есть) {
+      var корни = список.filter(function (p) {
+        return !S.parentsOf(p.id).some(function (r) { return есть[r.id]; });
+      });
+      var из = корни.length ? корни : список;
+      return из.sort(function (a, b) {
+        return (S.childrenOf(b.id).length + S.spousesOf(b.id).length) -
+               (S.childrenOf(a.id).length + S.spousesOf(a.id).length);
+      })[0];
+    }
+
+    while (круг++ < 60) {
+      var ост = осталось();
+      if (!ост.length) break;
+      var есть = {};
+      ост.forEach(function (p) { есть[p.id] = p; });
+      var корень = старший(ост, есть);
+      var часть;
+      try { часть = self.computeMain(корень.id); } catch (e) { часть = null; }
+      var добавлено = 0, dy = y + 34, свои = {}, низ = dy;
+      if (часть) {
+        часть.cards.forEach(function (c) {
+          if (res.map[c.id]) return;
+          c.y += dy; c.branch = true;
+          res.cards.push(c); res.map[c.id] = c;
+          свои[c.id] = 1;
+          низ = Math.max(низ, c.y + c.h);
+          добавлено++;
+        });
+      }
+      if (добавлено < 2) {
+        /* Ветвь из одного человека отдельным деревом не рисуем: такие
+           уходят в общий ряд внизу, где им и место. */
+        if (добавлено === 1) {
+          var лишний = res.cards[res.cards.length - 1];
+          res.cards.pop(); delete res.map[лишний.id];
+        }
+        break;
+      }
+      /* Берём только те линии, у которых оба конца лежат в этой же ветви.
+         Иначе линия тянется через весь холст к человеку, нарисованному
+         наверху в главном дереве, и схема превращается в паутину. */
+      часть.links.forEach(function (l) {
+        var концы = l.kind === 'couple' ? [l.a, l.b] : [].concat(l.from || [], l.to || []);
+        if (концы.every(function (id) { return свои[id]; })) res.links.push(l);
+      });
+      /* Ветвь может быть и продолжением главного дерева — просто такой
+         родни слишком много, чтобы уместить её в одну схему. Честнее
+         сказать, как есть: связана она или нет, видно по родне. */
+      var связана = Object.keys(свои).some(function (id) {
+        return [].concat(S.parentsOf(id), S.childrenOf(id), S.spousesOf(id))
+          .some(function (r) { return r && res.map[r.id] && !свои[r.id]; });
+      });
+      res.notes.push({
+        x: 60, y: y + 4,
+        text: связана
+          ? 'Продолжение дерева — ещё ' + добавлено + ' чел. Эта ветвь не помещается ' +
+            'в общую схему, поэтому стоит отдельно. Начало ветви: ' + S.fullName(корень)
+          : 'Отдельная ветвь, с главным деревом не связана — ' +
+            добавлено + ' чел. · ' + S.fullName(корень)
+      });
+      y = низ + 20;
+      ширина = Math.max(ширина, часть.w);
+    }
+    res.h = Math.max(res.h, y + 20);
+    res.w = ширина;
+    return res;
+  };
+
+  Tree.prototype.compute = function () {
+    var p = S.prefs || {};
+    // человек сам задал, сколько колен показывать — остальное не дорисовываем
+    var ограничено = (+p.genUp > 0) || (+p.genDown > 0);
+    var res = this.mode === 'butterfly' ? this.computeButterfly() : this.computeMain();
+    if (!ограничено) res = this.addBranches(res);
+    return addLoose(res, !ограничено);
   };
 
   /* Пути связей строятся в одном месте: и для экрана, и для выгрузки в файл.
@@ -3485,8 +3634,16 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       return '<path d="' + p.d + '" class="' + p.cls + '"/>';
     }).join('');
 
-    // карточки
+    // карточки и подписи отдельных ветвей
     var frag = document.createDocumentFragment();
+    (res.notes || []).forEach(function (n) {
+      var el = document.createElement('div');
+      el.className = 'tree-note';
+      el.style.left = n.x + 'px';
+      el.style.top = n.y + 'px';
+      el.textContent = n.text;
+      frag.appendChild(el);
+    });
     res.cards.forEach(function (c) { frag.appendChild(self.cardEl(c)); });
     this.canvas.innerHTML = '';
     this.canvas.appendChild(frag);
@@ -4088,6 +4245,33 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
            /_UID|_CRC|_SIZE|_STOP|SITEID|TSRC|CTOR|FAMS|FAMC|INDI|GIVN|SURN|_PHOT|_RIN|TITL/.test(s);
   }
 
+  /** Убрать мусорные записи из дерева-объекта (ещё не загруженного в
+      программу). Заодно вычищаем их из семей и из привязок к файлам,
+      чтобы не осталось связей в пустоту. */
+  function cleanTree(tree) {
+    if (!tree || !tree.persons) return 0;
+    var bad = {}, n = 0;
+    Object.keys(tree.persons).forEach(function (id) {
+      if (looksLikeJunk(tree.persons[id])) { bad[id] = 1; n++; delete tree.persons[id]; }
+    });
+    if (!n) return 0;
+    Object.keys(tree.families || {}).forEach(function (fid) {
+      var f = tree.families[fid];
+      if (bad[f.husb]) f.husb = null;
+      if (bad[f.wife]) f.wife = null;
+      f.children = (f.children || []).filter(function (c) { return !bad[c]; });
+      if (!f.husb && !f.wife && !f.children.length) delete tree.families[fid];
+    });
+    Object.keys(tree.media || {}).forEach(function (mid) {
+      if (bad[tree.media[mid].personId]) tree.media[mid].personId = '';
+    });
+    if (tree.meta && bad[tree.meta.rootId]) {
+      var rest = Object.keys(tree.persons);
+      tree.meta.rootId = rest.length ? rest[0] : null;
+    }
+    return n;
+  }
+
   /** Слияние: людей из второго дерева добавляем к первому, своих не трогаем.
       Один и тот же человек узнаётся по фамилии, имени, отчеству и дате
       рождения — у него только дополняются пустые поля. */
@@ -4538,7 +4722,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
   global.IO = {
     exportGEDCOM: exportGEDCOM, importGEDCOM: importGEDCOM, importText: importText,
-    sniff: sniff, looksLikeJunk: looksLikeJunk, mergeInto: mergeInto,
+    sniff: sniff, looksLikeJunk: looksLikeJunk, mergeInto: mergeInto, cleanTree: cleanTree,
     exportSVG: exportSVG, printSVG: printSVG, fullBackup: fullBackup, zip: zip,
     download: download, gedDate: gedDate, xml: xml
   };
@@ -9558,7 +9742,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '22', BUILD_DATE = '27 ноября 2026';
+  var BUILD = '23', BUILD_DATE = '1 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -9765,6 +9949,7 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       setTimeout(function () { self.tree.fit(true); }, 60);
       this.startSync();
       this.watchForHistory();
+      setTimeout(function () { self.checkJunk(); }, 700);
       this.watchInstall();
       /* Недосмотренные снимки. Программу могли закрыть на середине разбора —
          очередь пережила закрытие, продолжаем с того же места. Ждём минуту:
@@ -11423,6 +11608,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           rng('Толщина линий', 'stLineW', 1, 6, p.lineWidth || 2, 'px') +
           rng('Скругление поворотов', 'stBend', 0, 24, p.bend || 0, 'px') +
           '<p class="note">Ноль — прямые углы, как на чертеже.</p>' +
+          rng('Поколений вверх', 'stGenUp', 0, 12, p.genUp || 0, '', 'все') +
+          rng('Поколений вниз', 'stGenDown', 0, 12, p.genDown || 0, '', 'все') +
+          '<p class="note">Ноль — показывать все поколения, сколько есть. ' +
+          'Поставьте число, если дерево большое и хочется видеть только ближнюю родню.</p>' +
           '<div class="set-row"><span>Цвет активной вкладки</span><div class="color-pick">' +
           '<input type="color" id="stTabBg" value="' + (p.tabBg || p.accent) + '">' +
           '<button class="btn btn-sm" id="stTabBgReset">Как было</button></div></div>' +
@@ -11476,6 +11665,8 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
 
         bindRange('stLineW', function (v) { p.lineWidth = v; });
         bindRange('stBend', function (v) { p.bend = v; });
+        bindRange('stGenUp', function (v) { p.genUp = v; });
+        bindRange('stGenDown', function (v) { p.genDown = v; });
         var bgZoom = document.getElementById('stBgZoom');
         if (bgZoom) bindRange('stBgZoom', function (v) { p.treeImageZoom = v; });
         var цвет = function (id, поле, сброс) {
@@ -11564,7 +11755,9 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         function bindRange(id, fn) {
           var el = document.getElementById(id);
           el.addEventListener('input', function () {
-            el.nextElementSibling.value = el.value + ' ' + (el.dataset.unit || 'px');
+            var ед = el.dataset.unit === undefined ? 'px' : el.dataset.unit;
+          el.nextElementSibling.value = (el.dataset.zero && +el.value === 0)
+            ? el.dataset.zero : (el.value + ' ' + ед);
             fn(+el.value); apply();
           });
         }
@@ -11694,24 +11887,13 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
         });
         document.getElementById('dtJunk').addEventListener('click', function () {
           var say = document.getElementById('dtJunkSay');
-          var junk = S.persons().filter(global.IO.looksLikeJunk);
+          var junk = self.junkList();
           if (!junk.length) { say.textContent = 'Мусорных записей нет — в списке только люди.'; return; }
           say.innerHTML = 'Нашлось: <b>' + junk.length + '</b>. Например: ' +
             esc(junk.slice(0, 3).map(function (x) {
               return (x.surname || x.given || '').slice(0, 40);
             }).join(' · ')) + '…';
-          self.confirm('Убрать ' + junk.length + ' ' +
-            plural(junk.length, 'мусорную запись', 'мусорные записи', 'мусорных записей') + '?',
-            'Это строки из неверно разобранного файла, а не люди. Настоящие персоны останутся на месте.',
-            function () {
-              if (global.History) global.History.snapshot('перед уборкой мусорных записей');
-              junk.forEach(function (x) { S.removePerson(x.id); });
-              S.log('delete', 'Убрано мусорных записей: ' + junk.length);
-              S.save();
-              self.closeModal();
-              self.tree.render();
-              self.toast('Убрано записей: ' + junk.length);
-            });
+          self.askJunk(junk);
         });
         var wipeBtn = document.getElementById('dtWipe');
         if (wipeBtn) wipeBtn.addEventListener('click', function () {
@@ -11917,11 +12099,13 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           'Двойной щелчок по человеку — поставить его в центр дерева. Esc — закрыть окно.</p></div>';
       }
 
-      function rng(label, id, min, max, v, unit) {
+      /* zero — чем подписать нулевое положение («все» вместо «0 поколений»). */
+      function rng(label, id, min, max, v, unit, zero) {
+        var показ = (zero && +v === 0) ? zero : (v + ' ' + unit);
         return '<div class="set-row"><span>' + label + '</span><span class="inline">' +
           '<input type="range" id="' + id + '" min="' + min + '" max="' + max + '" value="' + v +
-          '" data-unit="' + unit + '">' +
-          '<output>' + v + ' ' + unit + '</output></span></div>';
+          '" data-unit="' + unit + '"' + (zero ? ' data-zero="' + zero + '"' : '') + '>' +
+          '<output>' + показ + '</output></span></div>';
       }
       function fname(ext) {
         return (S.tree.meta.name || 'drevo').replace(/[^\wа-яА-ЯёЁ\- ]+/g, '') + ' ' +
@@ -12464,6 +12648,10 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
     doImport: function (incoming, fileName, blobs, mode) {
       var self = this;
       if (global.History) global.History.snapshot('перед загрузкой из файла');
+      /* Файл мог быть сделан программой, которая уже разобрала чужое дерево
+         неправильно: в нём лежат строки вместо людей. Отсеиваем их сразу,
+         иначе мусор переезжает из копии в копию. */
+      var убрано = global.IO.cleanTree(incoming);
       var n = Object.keys((incoming && incoming.persons) || {}).length;
       var users = ((incoming.users || []).length);
 
@@ -12496,7 +12684,8 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
           self.showTab('tree');
           self.countMissing();
           self.toast('Добавлено: ' + r.added + ', дополнено: ' + r.joined +
-            ', новых семей: ' + r.families);
+            ', новых семей: ' + r.families +
+            (убрано ? '. Мусорных записей в файле пропущено: ' + убрано : ''));
         });
         return;
       }
@@ -12745,10 +12934,69 @@ table.data.cal-kinds td:nth-child(2), table.data.cal-kinds td:nth-child(3) {
       back.hidden = true;
       back.innerHTML = '';
     },
-    confirm: function (title, text, onYes) {
+    /* ---------------- мусорные записи ----------------
+       Это следы неверно разобранного файла: строки GEDCOM, попавшие в
+       список людей. Они могли осесть в дереве давно, поэтому программа
+       смотрит сама при каждом запуске и предлагает убрать их в одно
+       нажатие — искать кнопку в настройках человек не обязан. */
+    junkList: function () {
+      return S.persons().filter(global.IO.looksLikeJunk);
+    },
+
+    cleanJunk: function (junk) {
+      junk = junk || this.junkList();
+      if (!junk.length) return 0;
+      if (global.History) global.History.snapshot('перед уборкой мусорных записей');
+      junk.forEach(function (x) { S.removePerson(x.id, true); });
+      S.log('delete', 'Убрано мусорных записей: ' + junk.length);
+      S.save();
+      this.closeAllModals();
+      if (this.tree) this.tree.render();
+      this.renderTabs();
+      this.paintTrash();
+      this.toast('Убрано записей: ' + junk.length + '. В дереве осталось людей: ' +
+        S.persons().length);
+      return junk.length;
+    },
+
+    askJunk: function (junk) {
+      var self2 = this;
+      junk = junk || this.junkList();
+      if (!junk.length) return;
+      this.confirm('Убрать ' + junk.length + ' ' +
+        plural(junk.length, 'мусорную запись', 'мусорные записи', 'мусорных записей') + '?',
+        'Это строки из неверно разобранного файла, а не люди: ' +
+        junk.slice(0, 3).map(function (x) {
+          return (x.surname || x.given || '').slice(0, 30);
+        }).join(' · ') + '… Настоящих людей в дереве — ' +
+        (S.persons().length - junk.length) + ', они останутся на месте.',
+        function () { self2.cleanJunk(junk); });
+    },
+
+    /** Проверка при запуске. Отказ запоминаем, чтобы не спрашивать каждый раз. */
+    checkJunk: function () {
+      var junk = this.junkList();
+      var было = 0;
+      try { было = +localStorage.getItem('drevo.junkSkip') || 0; } catch (e) {}
+      if (!junk.length || junk.length === было) return;
+      var self2 = this;
+      this.confirm('В дереве нашлись мусорные записи: ' + junk.length,
+        'Когда-то файл с деревом разобрался неправильно, и технические строки ' +
+        'попали в список людей — их видно и в списке персон, и внизу дерева. ' +
+        'Настоящих людей — ' + (S.persons().length - junk.length) + '. Убрать лишнее?',
+        function () { self2.cleanJunk(junk); },
+        function () { try { localStorage.setItem('drevo.junkSkip', junk.length); } catch (e) {} });
+    },
+
+    confirm: function (title, text, onYes, onNo) {
       var self = this;
-      this.modal(title, '<p class="note" style="font-size:13px">' + esc(text) + '</p>',
-        [{ text: 'Да, продолжить', danger: true, fn: function () { self.closeModal(); onYes(); } }]);
+      var кнопки = [{ text: 'Да, продолжить', danger: true,
+                      fn: function () { self.closeModal(); onYes(); } }];
+      /* Если отказ что-то значит (например, «спрашивать больше не надо»),
+         нужна своя кнопка: закрытие крестиком о себе не сообщает. */
+      if (onNo) кнопки.unshift({ text: 'Не сейчас',
+                                 fn: function () { self.closeModal(); onNo(); } });
+      this.modal(title, '<p class="note" style="font-size:13px">' + esc(text) + '</p>', кнопки);
     },
     prompt: function (title, text, value, cb, type) {
       var self = this;
