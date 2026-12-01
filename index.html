@@ -1509,6 +1509,15 @@ table.data thead th{
 .sheet.is-view .sheet-body .btn-danger { display: none; }
 /* Пустая строка в просмотре не должна выглядеть как поле для ввода */
 .sheet.is-view .sheet-body .row > div:empty::before { content: '—'; color: var(--ink-faint); }
+
+/* ---------- связи: дальние, нажатие, выделение ----------
+   Дальняя связь идёт через весь холст и поневоле пересекает чужие линии —
+   поэтому у неё свой цвет и пунктир, чтобы её было видно насквозь. */
+#treeLines .lnk-far { stroke: var(--line-far, #d97706); stroke-dasharray: 7 5; opacity: .9; }
+#treeLines .lnk-hit { stroke: transparent; stroke-width: 16; fill: none; cursor: pointer;
+  pointer-events: stroke; }
+#treeLines path.is-sel { stroke: var(--line-sel, #e11d48); stroke-width: 3.5; stroke-dasharray: none; opacity: 1; }
+.node.is-linked { outline: 3px solid var(--line-sel, #e11d48); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -2191,6 +2200,7 @@ table.data thead th{
         bend: 0,               // скругление поворотов линий, px
         genUp: 0,              // поколений вверх; 0 — все
         genDown: 0,            // поколений вниз; 0 — все
+        lineFar: '',           // цвет дальних связей; пусто — как в программе
         tabBg: '',             // цвет активной вкладки; пусто — цвет выделения
         tabFg: '',             // цвет текста вкладок
         tabs3d: true,          // объёмные вкладки
@@ -3618,11 +3628,15 @@ table.data thead th{
       var от = [f.husb, f.wife].filter(function (x) { return x && placed[x]; });
       if (!от.length) return;
       var одной_парой = от.length === 2 && чей[от[0]] === чей[от[1]];
-      (f.children || []).forEach(function (c) {
-        if (!placed[c]) return;
-        if (одной_парой) links.push({ kind: 'parent', from: от, to: c });
-        else от.forEach(function (x) { links.push({ kind: 'parent', from: [x], to: c }); });
-      });
+      var дети = (f.children || []).filter(function (c) { return placed[c]; });
+      if (!дети.length) return;
+      /* Вся семья — одна связка: от пары вниз, общая перекладина над детьми
+         и короткий отвод к каждому. Так рисуют дерево в генеалогических
+         программах: перекладина стоит прямо над своими детьми и не лезет
+         в чужие ряды. Если родители в разных концах дерева, линия идёт
+         от каждого отдельно и помечается как дальняя. */
+      if (одной_парой) links.push({ kind: 'family', from: от, kids: дети });
+      else от.forEach(function (x) { links.push({ kind: 'family', from: [x], kids: дети }); });
     });
 
     var рядов = (maxGen - minGen) * LEVEL;
@@ -3772,7 +3786,76 @@ table.data thead th{
         : { x1: a.x + a.w, y1: a.y + a.h / 2, x2: b.x, y2: b.y + b.h / 2 };
     }
 
+    var CW = (S.prefs.card && S.prefs.card.w) || 150;
+    var CH = (S.prefs.card && S.prefs.card.h) || 84;
+    /* Далеко — это когда ребёнок не под своими родителями, а в другом конце
+       холста: такая линия неизбежно пересечёт чужие. Её рисуем отдельным
+       цветом и отводим в свой ряд, чтобы не путалась с ближними. */
+    function далеко(о, k) {
+      return horiz ? (Math.abs(k.y + k.h / 2 - о.y) > CH * 3 || (k.x - о.x) > (CW + 110) * 1.6)
+                   : (Math.abs(k.x + k.w / 2 - о.x) > CW * 3.2 || (k.y - о.y) > (CH + 78) * 1.6);
+    }
+
     res.links.forEach(function (L) {
+      if (L.kind === 'family') {
+        var ps = L.from.map(function (id) { return map[id]; })
+          .filter(function (c) { return c && typeof c === 'object'; });
+        var kids = (L.kids || []).map(function (id) { return map[id]; })
+          .filter(function (c) { return c && typeof c === 'object'; });
+        if (!ps.length || !kids.length) return;
+
+        // точка выхода: середина связки супругов либо край одиночного эскиза
+        var o = {};
+        if (ps.length === 2) {
+          var ln3 = coupleLine(ps[0], ps[1]);
+          o.x = (ln3.x1 + ln3.x2) / 2; o.y = (ln3.y1 + ln3.y2) / 2;
+        } else if (horiz) {
+          o.x = ps[0].x + ps[0].w - OVER; o.y = ps[0].y + ps[0].h / 2;
+        } else {
+          o.x = ps[0].x + ps[0].w / 2; o.y = ps[0].y + ps[0].h - OVER;
+        }
+
+        var близкие = [], дальние = [];
+        kids.forEach(function (k) { (далеко(o, k) ? дальние : близкие).push(k); });
+
+        /* Перекладина — вплотную над детьми, а не посередине пролёта:
+           у каждой семьи она своя и стоит над своими же эскизами. */
+        if (близкие.length) {
+          var бар;
+          if (horiz) {
+            бар = Math.min.apply(null, близкие.map(function (k) { return k.x; })) - 22;
+            бар = Math.max(бар, o.x + 12);
+          } else {
+            бар = Math.min.apply(null, близкие.map(function (k) { return k.y; })) - 22;
+            бар = Math.max(бар, o.y + 12);
+          }
+          близкие.forEach(function (k) {
+            var pts = horiz
+              ? [{ x: o.x, y: o.y }, { x: бар, y: o.y }, { x: бар, y: k.y + k.h / 2 },
+                 { x: k.x + OVER, y: k.y + k.h / 2 }]
+              : [{ x: o.x, y: o.y }, { x: o.x, y: бар }, { x: k.x + k.w / 2, y: бар },
+                 { x: k.x + k.w / 2, y: k.y + OVER }];
+            paths.push({ d: poly(pts), cls: 'lnk-parent', a: ps[0].id, b: k.id });
+          });
+        }
+        /* Дальняя родня: своя дорожка сразу под родителями и другой цвет —
+           видно, что эта линия идёт издалека и пересекает остальные. */
+        дальние.forEach(function (k, i) {
+          /* Дальние линии разводим по своим дорожкам: иначе две такие
+             связки легли бы одна на другую и стали неразличимы. Номер
+             дорожки берём от самой пары, чтобы он не прыгал при перерисовке. */
+          var кл = String(ps[0].id) + String(k.id), сум = 0;
+          for (var ч = 0; ч < кл.length; ч++) сум = (сум * 31 + кл.charCodeAt(ч)) % 997;
+          var лента = (horiz ? o.x : o.y) + 14 + ((сум + i) % 7) * 8;
+          var pts = horiz
+            ? [{ x: o.x, y: o.y }, { x: лента, y: o.y }, { x: лента, y: k.y + k.h / 2 },
+               { x: k.x + OVER, y: k.y + k.h / 2 }]
+            : [{ x: o.x, y: o.y }, { x: o.x, y: лента }, { x: k.x + k.w / 2, y: лента },
+               { x: k.x + k.w / 2, y: k.y + OVER }];
+          paths.push({ d: poly(pts), cls: 'lnk-parent lnk-far', a: ps[0].id, b: k.id });
+        });
+        return;
+      }
       if (L.kind === 'couple') {
         var a = map[L.a], b = map[L.b];
         if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return;
@@ -3780,7 +3863,7 @@ table.data thead th{
         paths.push({
           d: 'M' + q(ln.x1 - OVER * (horiz ? 0 : 1)) + ',' + q(ln.y1 - OVER * (horiz ? 1 : 0)) +
             ' L' + q(ln.x2 + OVER * (horiz ? 0 : 1)) + ',' + q(ln.y2 + OVER * (horiz ? 1 : 0)),
-          cls: 'lnk-couple'
+          cls: 'lnk-couple', a: L.a, b: L.b
         });
         return;
       }
@@ -3795,7 +3878,7 @@ table.data thead th{
         var py = par.y + par.h / 2, cy = ch.y + ch.h / 2;
         paths.push({
           d: poly([{ x: sx, y: py }, { x: mx2, y: py }, { x: mx2, y: cy }, { x: ex, y: cy }]),
-          cls: 'lnk-parent'
+          cls: 'lnk-parent', a: L.from, b: L.to
         });
         return;
       }
@@ -3821,17 +3904,17 @@ table.data thead th{
 
       if (horiz) {
         var tx = kid.x + OVER, ty = kid.y + kid.h / 2;
-        var mx = Math.max(ox + 12, (ox + tx) / 2);
+        var mx = Math.max(ox + 12, kid.x - 22);
         paths.push({
           d: poly([{ x: ox, y: oy }, { x: mx, y: oy }, { x: mx, y: ty }, { x: tx, y: ty }]),
-          cls: 'lnk-parent'
+          cls: 'lnk-parent', a: ps[0].id, b: kid.id
         });
       } else {
         var tx2 = kid.x + kid.w / 2, ty2 = kid.y + OVER;
-        var my = Math.max(oy + 12, (oy + ty2) / 2);
+        var my = Math.max(oy + 12, kid.y - 22);
         paths.push({
           d: poly([{ x: ox, y: oy }, { x: ox, y: my }, { x: tx2, y: my }, { x: tx2, y: ty2 }]),
-          cls: 'lnk-parent'
+          cls: 'lnk-parent', a: ps[0].id, b: kid.id
         });
       }
     });
@@ -3867,9 +3950,18 @@ table.data thead th{
        повисает в воздухе. Линия от пары детей выходит из середины связки
        супругов — то есть с отрезка, который уже нарисован между ними. */
     var paths = buildLinkPaths(res, this.mode);
-    this.svg.innerHTML = paths.map(function (p) {
-      return '<path d="' + p.d + '" class="' + p.cls + '"/>';
+    /* Поверх каждой линии — широкая прозрачная дорожка: в неё попадают
+       пальцем и мышью, а тонкую линию попробуй нажми. */
+    var видимые = paths.map(function (p) {
+      return '<path d="' + p.d + '" class="' + p.cls + '"' +
+        (p.a ? ' data-a="' + p.a + '" data-b="' + p.b + '"' : '') + '/>';
     }).join('');
+    var ловушки = paths.filter(function (p) { return p.a && p.b; }).map(function (p) {
+      return '<path d="' + p.d + '" class="lnk-hit" data-a="' + p.a +
+        '" data-b="' + p.b + '"/>';
+    }).join('');
+    this.svg.innerHTML = видимые + ловушки;
+    this.bindLinks();
 
     // карточки и подписи отдельных ветвей
     var frag = document.createDocumentFragment();
@@ -4044,6 +4136,74 @@ table.data thead th{
       };
       document.addEventListener('click', close);
     }, 0);
+  };
+
+  /* ---------------- выделение связи ----------------
+     По линии нажимают, когда непонятно, кто с кем связан. Нажатая линия
+     подсвечивается, оба её конца обводятся, а если один из них далеко за
+     краем экрана — дерево отдаляется ровно настолько, чтобы их было видно
+     обоих. Нажатие мимо линий снимает выделение. */
+  Tree.prototype.bindLinks = function () {
+    var self = this;
+    if (this._linksBound) return;
+    this._linksBound = true;
+    this.svg.addEventListener('click', function (e) {
+      var el = e.target;
+      if (!el || !el.getAttribute) return;
+      var a = el.getAttribute('data-a'), b = el.getAttribute('data-b');
+      if (!a || !b) return;
+      e.stopPropagation();
+      self.selectLink(a, b);
+    });
+    this.host.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('svg')) return;
+      self.clearLink();
+    });
+  };
+
+  Tree.prototype.clearLink = function () {
+    this.svg.querySelectorAll('.is-sel').forEach(function (p) { p.classList.remove('is-sel'); });
+    this.canvas.querySelectorAll('.is-linked').forEach(function (n) { n.classList.remove('is-linked'); });
+  };
+
+  Tree.prototype.selectLink = function (a, b) {
+    var self = this;
+    this.clearLink();
+    this.svg.querySelectorAll('[data-a="' + a + '"][data-b="' + b + '"]').forEach(function (p) {
+      if (p.classList.contains('lnk-hit')) return;
+      p.classList.add('is-sel');
+      self.svg.appendChild(p);              // поверх остальных линий
+    });
+    var оба = [];
+    this.cards.forEach(function (c) {
+      if (c.id !== a && c.id !== b) return;
+      оба.push(c);
+      var el = self.canvas.querySelector('[data-id="' + c.id + '"]');
+      if (el) el.classList.add('is-linked');
+    });
+    if (оба.length === 2) this.showBoth(оба);
+    if (global.App && global.App.toast && оба.length === 2) {
+      var имена = оба.map(function (c) { return S.fullName(c.person); });
+      global.App.toast('Связь: ' + имена[0] + ' — ' + имена[1]);
+    }
+  };
+
+  /** Показать оба эскиза разом: если не помещаются — отдалить. */
+  Tree.prototype.showBoth = function (оба) {
+    var box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+    оба.forEach(function (c) {
+      box.x1 = Math.min(box.x1, c.x); box.y1 = Math.min(box.y1, c.y);
+      box.x2 = Math.max(box.x2, c.x + c.w); box.y2 = Math.max(box.y2, c.y + c.h);
+    });
+    var rect = this.host.getBoundingClientRect();
+    var bw = (box.x2 - box.x1) + 80, bh = (box.y2 - box.y1) + 80;
+    var нужен = Math.min(rect.width / bw, rect.height / bh, 1);
+    // приближать не будем: отдаляем ровно настолько, насколько надо
+    this.scale = Math.max(0.05, Math.min(this.scale, нужен));
+    var cx = (box.x1 + box.x2) / 2, cy = (box.y1 + box.y2) / 2;
+    this.tx = rect.width / 2 - cx * this.scale;
+    this.ty = rect.height / 2 - cy * this.scale;
+    this.applyTransform();
   };
 
   Tree.prototype.applyTransform = function () {
@@ -10026,7 +10186,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '24', BUILD_DATE = '1 декабря 2026';
+  var BUILD = '25', BUILD_DATE = '1 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -13053,6 +13213,8 @@ table.data thead th{
       root.style.setProperty('--tree-img-scale', ((p.treeImageZoom || 100) / 100));
       document.body.classList.toggle('tabs-3d', p.tabs3d !== false);
       if (!p.lineColor) root.style.removeProperty('--line-tree');
+      if (p.lineFar) root.style.setProperty('--line-far', p.lineFar);
+      else root.style.removeProperty('--line-far');
       this.paintTreeImage();
     },
 
