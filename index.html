@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -145,10 +146,10 @@ a { color: var(--accent); }
 }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brand-mark {
-  width: 26px; height: 26px; flex: 0 0 auto; border-radius: 7px;
-  background: var(--accent); color: var(--accent-ink);
-  display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 15px;
+  width: 28px; height: 28px; flex: 0 0 auto;
+  display: grid; place-items: center;
 }
+.brand-mark svg { display: block; }
 .brand-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; white-space: nowrap; }
 .tree-name {
   font-size: 12px; color: var(--ink-faint); white-space: nowrap;
@@ -1533,6 +1534,54 @@ table.data thead th{
   position:absolute; right:4px; top:3px; font-size:12px; line-height:1;
   color:var(--ink-faint,#8b8275);
 }
+
+/* Значок своей ветви: человек пришёл в семью со стороны, его родня —
+   в другом месте дерева. Нажатие переносит туда, стрелка в углу экрана
+   возвращает обратно. */
+.node-branch{
+  position:absolute; right:-9px; bottom:-9px; width:22px; height:22px;
+  display:flex; align-items:center; justify-content:center;
+  border-radius:50%; border:1px solid var(--line); background:var(--paper);
+  color:var(--ink-soft,#6b6257); cursor:pointer; padding:0; z-index:3;
+  box-shadow:0 1px 3px rgba(0,0,0,.12);
+}
+.node-branch svg{ width:13px; height:13px; }
+.node-branch:hover{ color:var(--accent); border-color:var(--accent); }
+
+/* ---------- экран с ПИН-кодом ----------
+   Закрывает всё содержимое целиком: ни дерева, ни имён не видно, но из
+   учётной записи человек не вышел. */
+.lockscreen{
+  position:fixed; inset:0; z-index:9999; display:flex;
+  align-items:center; justify-content:center; padding:20px;
+  background:var(--paper,#f6f1e6);
+}
+.lock-card{
+  width:min(340px,100%); text-align:center;
+  background:var(--paper-2,#fffdf7); border:1px solid var(--line,#cfc6b8);
+  border-radius:18px; padding:22px 20px 18px; box-shadow:0 18px 50px rgba(40,32,20,.18);
+}
+.lock-card h1{ font-size:20px; margin:10px 0 4px; }
+.lock-mark{ color:var(--accent); }
+.lock-mark svg{ width:30px; height:30px; }
+.lock-card input{
+  width:100%; margin:12px 0 10px; padding:11px 12px; text-align:center;
+  font-size:22px; letter-spacing:.3em; border:1px solid var(--line);
+  border-radius:11px; background:var(--paper);
+}
+.lock-pad{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
+.lock-pad button{
+  padding:12px 0; font-size:18px; border:1px solid var(--line);
+  border-radius:11px; background:var(--paper); cursor:pointer; color:var(--ink);
+}
+.lock-pad button:active{ background:var(--neutral); }
+.lock-pad button.ok{ background:var(--accent); color:#fff; border-color:var(--accent); }
+.lock-card .err{ min-height:18px; color:var(--danger,#9c3b52); font-size:13px; margin-bottom:8px; }
+.lock-card.shake{ animation:lockshake .3s; }
+@keyframes lockshake{
+  0%,100%{ transform:translateX(0); } 25%{ transform:translateX(-7px); }
+  75%{ transform:translateX(7px); }
+}
 </style>
 </head>
 <body>
@@ -1543,7 +1592,19 @@ table.data thead th{
 <div id="app" hidden>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">Д</span>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="28" height="28">
+          <path d="M22 42h4V24h-4z" fill="#a0703f"/>
+          <path d="M24 28c0-5-6-6-9-10M24 28c0-5 6-6 9-10" stroke="#a0703f" stroke-width="3.4"
+                fill="none" stroke-linecap="round"/>
+          <circle cx="24" cy="13" r="8.4" fill="#5aa242"/>
+          <circle cx="12" cy="21" r="7.6" fill="#5aa242"/>
+          <circle cx="36" cy="21" r="7.6" fill="#5aa242"/>
+          <circle cx="24" cy="13" r="4.4" fill="#fdf4d8"/>
+          <circle cx="12" cy="21" r="4" fill="#fdf4d8"/>
+          <circle cx="36" cy="21" r="4" fill="#fdf4d8"/>
+        </svg>
+      </span>
       <span>
         <span class="brand-name">Семейное Древо</span>
         <span class="tree-name" id="treeName"></span>
@@ -1570,6 +1631,8 @@ table.data thead th{
       <button class="icon-btn" id="btnSettings" type="button" title="Настройки">
         <span class="lbl">Настройки</span></button>
       <span class="who" id="who"></span>
+      <button class="icon-btn" id="btnLock" type="button" title="Закрыть на ПИН-код" hidden>
+        <span class="lbl">Закрыть</span></button>
       <button class="icon-btn" id="btnLogout" type="button" title="Выйти из программы">
         <span class="lbl">Выйти</span></button>
     </div>
@@ -1588,6 +1651,7 @@ table.data thead th{
       <div class="tree-empty" id="treeEmpty" hidden></div>
       <div class="home-dates" id="homeDates" hidden></div>
       <div class="zoomdock">
+        <button id="zoomBack" type="button" title="Вернуться к прежнему виду" aria-label="Вернуться к прежнему виду" hidden></button>
         <button id="zoomIn" type="button" title="Приблизить" aria-label="Приблизить"></button>
         <button id="zoomOut" type="button" title="Отдалить" aria-label="Отдалить"></button>
         <button id="zoomFit" type="button" title="Вписать всё дерево" aria-label="Вписать всё дерево"></button>
@@ -1738,6 +1802,9 @@ table.data thead th{
       '<circle cx="18.5" cy="19.4" r="2.4"/><path d="M12 7v4H5.5v6M12 11h6.5v6"/>',
     down: '<line x1="12" y1="4" x2="12" y2="18"/><polyline points="6 13 12 19 18 13"/>',
     right: '<line x1="4" y1="12" x2="18" y2="12"/><polyline points="13 6 19 12 13 18"/>',
+    back: '<line x1="20" y1="12" x2="6" y2="12"/><polyline points="11 6 5 12 11 18"/>',
+    branch: '<circle cx="7" cy="6" r="2.5"/><circle cx="17" cy="6" r="2.5"/>' +
+            '<circle cx="12" cy="18" r="2.5"/><path d="M7 8.5v3h10v-3"/><path d="M12 11.5v4"/>',
     butterfly: '<path d="M12 5v14"/><path d="M11 7C8 3.5 3 4.5 3 9c0 3.5 4.5 4 8 3"/>' +
       '<path d="M13 7c3-3.5 8-2.5 8 2 0 3.5-4.5 4-8 3"/>' +
       '<path d="M11 13c-3 0-6 1.5-6 4.5 0 2 3 2.5 6-1"/>' +
@@ -3523,15 +3590,53 @@ table.data thead th{
 
     /* 3. У каждой пары — своя пара родителей: под ней она и встанет.
        Берём родителей того из супругов, кто в этой семье «кровный». */
-    units.forEach(function (u) {
-      u.ids.some(function (id) {
-        var ps = S.parentsOf(id);
-        if (!ps.length) return false;
-        var родит = чей[ps[0].id];
-        if (!родит || родит === u || родит.gen === null || родит.gen >= u.gen) return false;
-        u.parent = родит; u.bloodId = id;
-        return true;
+    /* Чьи родители держат пару. Прежде брался первый попавшийся из двоих,
+       и свой же сын оказывался нарисован в ветви жены, а у матери на его
+       месте стоял бледный повтор. Теперь пару держит тот, чей род в этом
+       дереве известен глубже: кровная линия остаётся на месте, а пришедший
+       в семью получает значок со ссылкой на свою ветвь. */
+    var глубина = {};
+    function предков(id) {
+      if (глубина[id] != null) return глубина[id];
+      глубина[id] = 0;                       // заглушка от хождения по кругу
+      var видел = {}, оч = [id], n = 0, шаг = 0;
+      while (оч.length && шаг++ < 400) {
+        S.parentsOf(оч.shift()).forEach(function (r) {
+          if (видел[r.id]) return;
+          видел[r.id] = 1; n++; оч.push(r.id);
+        });
+      }
+      глубина[id] = n;
+      return n;
+    }
+    /* Из двух родителей пару держит тот, чей род известен глубже. Если
+       отец записан бывшим мужем и стоит сам по себе, а у матери за спиной
+       целая ветвь, дети встают к матери — там их место в дереве. */
+    function лучшийРодитель(id, u) {
+      var список = S.parentsOf(id).filter(function (r) {
+        var родит = чей[r.id];
+        return !!(родит && родит !== u && родит.gen !== null && родит.gen < u.gen);
       });
+      список.sort(function (a, b) { return предков(b.id) - предков(a.id); });
+      return список[0] || null;
+    }
+    /* Если родня в дереве известна у обоих супругов, пару держит мужская
+       линия — так принято в родословных и так дерево читается привычно:
+       фамилия идёт сверху вниз. Жена при этом получает значок со ссылкой
+       на свою ветвь, а среди своих братьев и сестёр стоит повтором. */
+    function вес(id) {
+      var p = S.person(id);
+      return (p && p.sex === 'M' ? 1000 : 0) + предков(id);
+    }
+    units.forEach(function (u) {
+      var лучший = null, больше = -1, род = null;
+      u.ids.forEach(function (id) {
+        var r = лучшийРодитель(id, u);
+        if (!r) return;
+        var гл = вес(id);
+        if (гл > больше) { больше = гл; лучший = id; род = r; }
+      });
+      if (лучший) { u.bloodId = лучший; u.parent = чей[род.id]; }
       if (!u.bloodId) u.bloodId = u.ids[0];
     });
     // защита от замкнутого круга в данных: предок не может быть сам себе потомком
@@ -3542,22 +3647,32 @@ table.data thead th{
     });
     /* Карточки-повторы. Человек на схеме может стоять только в одном
        месте — рядом с супругом, в его ветви. Тогда среди своих братьев и
-       сестёр его нет, и к родителям от него тянется длинная линия через
-       весь холст. Большие генеалогические программы делают иначе: на
-       месте среди братьев ставят бледную карточку-повтор с пометкой
-       «он нарисован в другой ветви». Линия становится короткой, а семья
-       видна целиком. */
-    var призраки = [];
-    units.forEach(function (u) {
-      var дети = {};
-      u.ids.forEach(function (id) {
-        S.childrenOf(id).forEach(function (r) { дети[r.id] = 1; });
-      });
-      Object.keys(дети).forEach(function (cid) {
+       сестёр его нет, и к родителям от него пришлось бы тянуть длинную
+       линию через весь холст. Большие генеалогические программы делают
+       иначе: на месте среди братьев ставят бледную карточку-повтор с
+       пометкой «он нарисован в другой ветви».
+
+       Считаем повторы по тем же семьям, по которым потом рисуем линии:
+       иначе где-то повтора не окажется и вместо него протянется линия
+       через полдерева. */
+    var призраки = [], ужеЕсть = {};
+    Object.keys(S.tree.families).forEach(function (fid) {
+      var f = S.tree.families[fid];
+      var от = [f.husb, f.wife].filter(function (x) { return x && чей[x]; });
+      if (!от.length) return;
+      var группы = (от.length === 2 && чей[от[0]] === чей[от[1]])
+        ? [чей[от[0]]] : от.map(function (x) { return чей[x]; });
+      (f.children || []).forEach(function (cid) {
         var cu = чей[cid];
-        if (!cu || cu.parent === u) return;      // и так стоит под этой парой
-        призраки.push({ ids: [cid], ghost: true, kids: [], w: CARD,
-                        gen: u.gen + 1, parent: u, bloodId: cid });
+        if (!cu) return;
+        группы.forEach(function (u) {
+          if (!u || cu.parent === u) return;         // и так стоит под этой парой
+          var ключ = 'ghost:' + u.ids.join(',') + ':' + cid;
+          if (ужеЕсть[ключ]) return;
+          ужеЕсть[ключ] = 1;
+          призраки.push({ ids: [cid], ghost: true, gkey: ключ, kids: [], w: CARD,
+                          gen: u.gen + 1, parent: u, bloodId: cid });
+        });
       });
     });
     units = units.concat(призраки);
@@ -3657,7 +3772,7 @@ table.data thead th{
         var гид = n.ids[0], гп = S.person(гид);
         if (!гп) return;
         var гвдоль = PAD + left;
-        var ключ = 'ghost:' + гид;
+        var ключ = n.gkey || ('ghost:' + гид);
         var гc = { id: ключ, realId: гид, person: гп, w: CW, h: CH, role: 'ghost',
                    x: horiz ? ряд : гвдоль, y: horiz ? гвдоль : ряд };
         cards.push(гc); placed[ключ] = гc;
@@ -3699,8 +3814,9 @@ table.data thead th{
         var u = чей[g[0]];
         var близ = [], дал = [];
         дети.forEach(function (c) {
+          var гк = 'ghost:' + u.ids.join(',') + ':' + c;
           if (чей[c] && чей[c].parent === u) близ.push(c);
-          else if (placed['ghost:' + c]) близ.push('ghost:' + c);   // стоит повтором
+          else if (placed[гк]) близ.push(гк);                // стоит повтором
           else дал.push(c);
         });
         if (близ.length) links.push({ kind: 'family', far: false, from: g, kids: близ });
@@ -3708,6 +3824,20 @@ table.data thead th{
       });
     });
 
+    /* Кто пришёл в семью со стороны: родители у него в дереве есть, но
+       пара стоит не под ними. Такому на карточке рисуется значок ветви. */
+    this.away = {};
+    var self2 = this;
+    units.forEach(function (u) {
+      if (u.ghost) return;
+      u.ids.forEach(function (id) {
+        if (id === u.bloodId) return;
+        var ps = S.parentsOf(id);
+        if (!ps.length) return;
+        if (ps.some(function (r) { return чей[r.id] === u.parent; })) return;
+        self2.away[id] = ps[0].id;
+      });
+    });
     this.units = units;          // пригодится для проверок раскладки
     var рядов = (maxGen - minGen) * LEVEL;
     return {
@@ -4151,12 +4281,28 @@ table.data thead th{
     if (повтор) html += '<span class="node-echo" aria-hidden="true">↗</span>';
     el.innerHTML = html;
 
+    /* Пришёл в семью со стороны — значок ведёт в его собственную ветвь,
+       к родителям. Это и есть «посмотреть её родню», не теряя своего места. */
+    var ветвь = (this.away || {})[p.id];
+    if (ветвь && !повтор) {
+      var кн = document.createElement('button');
+      кн.type = 'button';
+      кн.className = 'node-branch';
+      кн.innerHTML = global.Icon('branch');
+      кн.title = 'Своя ветвь: ' + S.fullName(S.person(ветвь)) + ' и остальная родня';
+      кн.setAttribute('aria-label', кн.title);
+      кн.addEventListener('click', function (e) {
+        e.stopPropagation();
+        self.jumpTo(ветвь);
+      });
+      el.appendChild(кн);
+    }
+
     /* Повтор — только указатель: ни бывших супругов, ни кнопки «добавить»,
        ни двойного нажатия. Одно нажатие переносит к настоящей карточке. */
     if (повтор) {
       el.addEventListener('click', function () {
-        self.centerOn(c.realId);
-        self.flash(c.realId);
+        self.jumpTo(c.realId);
         if (global.App && global.App.toast) {
           global.App.toast(S.fullName(p) + ' — нарисован(а) рядом с супругом, переношу туда');
         }
@@ -4314,7 +4460,7 @@ table.data thead th{
       var el = self.canvas.querySelector('[data-id="' + c.id + '"]');
       if (el) el.classList.add('is-linked');
     });
-    if (оба.length === 2) this.showBoth(оба);
+    if (оба.length === 2) { this.pushView(); this.showBoth(оба); }
     if (global.App && global.App.toast && оба.length === 2) {
       var имена = оба.map(function (c) { return S.fullName(c.person); });
       global.App.toast('Связь: ' + имена[0] + ' — ' + имена[1]);
@@ -4337,6 +4483,33 @@ table.data thead th{
     this.tx = rect.width / 2 - cx * this.scale;
     this.ty = rect.height / 2 - cy * this.scale;
     this.applyTransform();
+  };
+
+  /* ---------------- «назад» ----------------
+     Переходы по ссылкам уносят далеко от того места, где человек смотрел.
+     Запоминаем вид перед каждым прыжком и возвращаем его стрелкой. */
+  Tree.prototype.pushView = function () {
+    this.views = this.views || [];
+    this.views.push({ tx: this.tx, ty: this.ty, scale: this.scale, open: this.openId });
+    if (this.views.length > 30) this.views.shift();
+    this.paintBack();
+  };
+  Tree.prototype.paintBack = function () {
+    var b = document.getElementById('zoomBack');
+    if (b) b.hidden = !(this.views && this.views.length);
+  };
+  Tree.prototype.goBack = function () {
+    if (!this.views || !this.views.length) return;
+    var v = this.views.pop();
+    this.tx = v.tx; this.ty = v.ty; this.scale = v.scale;
+    this.applyTransform();
+    this.paintBack();
+  };
+  /** Перейти к человеку: вид запоминается, карточка подсвечивается. */
+  Tree.prototype.jumpTo = function (id) {
+    this.pushView();
+    this.centerOn(id);
+    this.flash(id);
   };
 
   Tree.prototype.applyTransform = function () {
@@ -6304,7 +6477,7 @@ table.data thead th{
     this.onClick = null;      // выбор точки: fn(lat, lng)
     this.host.addEventListener('click', function (e) {
       var b = e.target.closest('[data-z]');
-      if (b) { self.zoomTo(self.z + (+b.dataset.z)); return; }
+      if (b) { self.glide((self._want == null ? self.z : self._want) + (+b.dataset.z)); return; }
       if (e.target.closest('[data-fit]')) { self.fit(); return; }
       if (e.target.closest('.map-ctl') || e.target.closest('.map-pin')) return;
       if (!self.onClick || self._moved) return;
@@ -6320,16 +6493,34 @@ table.data thead th{
        когда пальцы разошлись или сошлись заметно. */
     var pinch = null;
     this.host.addEventListener('touchstart', function (e) {
-      if (e.touches.length === 2) { drag = null; pinch = { d: tdist(e.touches), z: self.z }; }
+      if (e.touches.length === 2) {
+        var r0 = self.host.getBoundingClientRect();
+        drag = null;
+        pinch = { d: tdist(e.touches), z: self.z, k: 1,
+                  mx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r0.left,
+                  my: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r0.top };
+      }
     }, { passive: true });
     this.host.addEventListener('touchmove', function (e) {
       if (!pinch || e.touches.length !== 2) return;
       e.preventDefault();
+      /* Пока пальцы движутся, карту только растягиваем — так щипок идёт
+         за пальцами без рывков. Плитки нужного уровня догружаются, когда
+         пальцы отпустили. */
       var k = tdist(e.touches) / pinch.d;
-      var nz = Math.max(2, Math.min(17, Math.round(pinch.z + Math.log(k) / Math.log(1.8))));
-      if (nz !== self.z) { self.zoomTo(nz); }
+      self.layer.style.transition = '';
+      self.layer.style.transformOrigin = pinch.mx + 'px ' + pinch.my + 'px';
+      self.layer.style.transform = 'scale(' + k + ')';
+      pinch.k = k;
     }, { passive: false });
-    this.host.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; });
+    this.host.addEventListener('touchend', function (e) {
+      if (e.touches.length >= 2 || !pinch) return;
+      var k = pinch.k || 1, mx = pinch.mx, my = pinch.my, z0 = pinch.z;
+      pinch = null;
+      self.layer.style.transition = '';
+      self.layer.style.transform = '';
+      self.zoomAt(z0 + Math.log(k) / Math.LN2, mx, my);
+    });
     function tdist(t) {
       var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
       return Math.sqrt(dx * dx + dy * dy) || 1;
@@ -6359,7 +6550,11 @@ table.data thead th{
     this.host.addEventListener('wheel', function (e) {
       e.preventDefault();
       var r = self.host.getBoundingClientRect();
-      self.zoomAt(self.z + (e.deltaY < 0 ? 1 : -1), e.clientX - r.left, e.clientY - r.top);
+      /* Шаг колеса — меньше целого уровня: так приближение идёт плавно,
+         а не рывками через всю карту. */
+      var шагК = e.deltaMode === 1 ? 0.5 : Math.min(0.6, Math.max(0.2, Math.abs(e.deltaY) / 400));
+      var цель = (self._want == null ? self.z : self._want) + (e.deltaY < 0 ? шагК : -шагК);
+      self.glide(цель, e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
   };
 
@@ -6368,8 +6563,8 @@ table.data thead th{
      заново искать нужное место. */
   /** Масштаб колесом: точка под курсором остаётся на месте. */
   MiniMap.prototype.zoomAt = function (z, mx, my) {
-    z = Math.max(2, Math.min(17, z));
-    if (z === this.z) return;
+    z = Math.max(2, Math.min(18, z));
+    if (Math.abs(z - this.z) < 0.001) return;
     var r = this.host.getBoundingClientRect();
     var W = r.width || 600, H = r.height || 400;
     // что сейчас под курсором
@@ -6384,11 +6579,35 @@ table.data thead th{
   };
 
   MiniMap.prototype.zoomTo = function (z) {
-    z = Math.max(2, Math.min(17, z));
-    if (z === this.z) return;
+    z = Math.max(2, Math.min(18, z));
+    if (Math.abs(z - this.z) < 0.001) return;
     this.z = z;
     if (this.marker) { this.cx = this.marker.lat; this.cy = this.marker.lng; }
     this.draw();
+  };
+
+  /* Плавный переход к новому масштабу. Пока он идёт, уже нарисованные
+     плитки просто растягиваются — это дёшево и не моргает; новые
+     подгружаются один раз, в конце. */
+  MiniMap.prototype.glide = function (z, mx, my) {
+    var self = this;
+    z = Math.max(2, Math.min(18, z));
+    var r = this.host.getBoundingClientRect();
+    mx = mx == null ? (r.width || 600) / 2 : mx;
+    my = my == null ? (r.height || 400) / 2 : my;
+    this._want = z;
+    if (Math.abs(z - this.z) < 0.001) return;
+    var k = Math.pow(2, z - this.z);
+    this.layer.style.transformOrigin = mx + 'px ' + my + 'px';
+    this.layer.style.transition = 'transform .18s ease-out';
+    this.layer.style.transform = 'scale(' + k + ')';
+    clearTimeout(this._glideT);
+    this._glideT = setTimeout(function () {
+      self.layer.style.transition = '';
+      self.layer.style.transform = '';
+      self.zoomAt(self._want, mx, my);
+      self._want = null;
+    }, 180);
   };
   /** отметить выбранную точку; она держится в середине при масштабировании */
   MiniMap.prototype.setMarker = function (lat, lng, center) {
@@ -6415,33 +6634,42 @@ table.data thead th{
     var minLo = Math.min.apply(null, lo), maxLo = Math.max.apply(null, lo);
     this.cx = (minLa + maxLa) / 2; this.cy = (minLo + maxLo) / 2;
     var r = this.host.getBoundingClientRect();
-    var z = 17;
+    var z = 18;
     while (z > 2) {
       var w = Math.abs(lon2x(maxLo, z) - lon2x(minLo, z));
       var h = Math.abs(lat2y(minLa, z) - lat2y(maxLa, z));
-      if (w < r.width * 0.8 && h < r.height * 0.8) break;
-      z--;
+      if (w < (r.width || 600) * 0.8 && h < (r.height || 400) * 0.8) break;
+      z -= 0.25;                 // шаг мельче уровня: вписывается точнее
     }
-    this.z = z;
+    this.z = Math.max(2, z);
     this.draw();
   };
 
   MiniMap.prototype.draw = function () {
     var self = this, r = this.host.getBoundingClientRect();
     var W = r.width || 600, H = r.height || 400, z = this.z;
+    /* Масштаб теперь дробный: между уровнями карта не прыгает, а плавно
+       растёт. Картинки-плитки бывают только целых уровней, поэтому берём
+       ближайший уровень и растягиваем его ровно настолько, насколько
+       нынешний масштаб отличается от него. */
+    var tz = Math.max(0, Math.min(18, Math.round(z)));
+    var k = Math.pow(2, z - tz);
     var px = lon2x(this.cy, z), py = lat2y(this.cx, z);
     var left = px - W / 2, top = py - H / 2;
-    var x0 = Math.floor(left / TILE), y0 = Math.floor(top / TILE);
-    var x1 = Math.ceil((left + W) / TILE), y1 = Math.ceil((top + H) / TILE);
-    var max = Math.pow(2, z);
+    var leftT = left / k, topT = top / k;        // то же, но в плитках уровня tz
+    var шаг = TILE * k;
+    var x0 = Math.floor(leftT / TILE), y0 = Math.floor(topT / TILE);
+    var x1 = Math.ceil((leftT + W / k) / TILE), y1 = Math.ceil((topT + H / k) / TILE);
+    var max = Math.pow(2, tz);
     var html = '';
     for (var x = x0; x < x1; x++) {
       for (var y = y0; y < y1; y++) {
         if (y < 0 || y >= max) continue;
         var tx = ((x % max) + max) % max;
         html += '<img class="map-tile" alt="" loading="lazy" draggable="false" ' +
-          'src="https://tile.openstreetmap.org/' + z + '/' + tx + '/' + y + '.png" ' +
-          'style="left:' + (x * TILE - left) + 'px;top:' + (y * TILE - top) + 'px">';
+          'src="https://tile.openstreetmap.org/' + tz + '/' + tx + '/' + y + '.png" ' +
+          'style="left:' + ((x * TILE - leftT) * k) + 'px;top:' + ((y * TILE - topT) * k) +
+          'px;width:' + шаг + 'px;height:' + шаг + 'px">';
       }
     }
     this.pins.forEach(function (p, i) {
@@ -10333,7 +10561,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '29', BUILD_DATE = '1 декабря 2026';
+  var BUILD = '34', BUILD_DATE = '1 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -10426,10 +10654,44 @@ table.data thead th{
       var payload = { m: s.mode, u: cfg.url, k: cfg.key };
       if (s.mode === 'supabase') payload.i = cfg.treeId;
       if (token) payload.t = token;
+      /* Ссылка открывает доступ к хранилищу, поэтому живёт неделю.
+         Переслали её дальше через месяц — она уже не сработает. */
+      payload.e = Date.now() + 7 * 24 * 3600 * 1000;
       var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))
         .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       return base + '#join-' + b64;
     },
+    /** Почему не вышло связаться с хранилищем. «Failed to fetch» человеку
+        ничего не говорит, а причин всего несколько, и они разные. */
+    syncTrouble: function (e, cfg) {
+      var текст = (e && e.message) || String(e || '');
+      var адрес = (cfg && cfg.u) || '';
+      var сеть = /failed to fetch|networkerror|load failed|сеть/i.test(текст);
+      if (сеть && location.protocol === 'https:' && /^http:\/\//i.test(адрес)) {
+        return 'Программа открыта по защищённому адресу (https), а хранилище указано ' +
+          'по обычному http — браузер такие запросы запрещает. Нужен адрес хранилища ' +
+          'на https (Supabase подходит) или открывать программу по http.';
+      }
+      if (сеть && /^https?:\/\/(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(адрес)) {
+        return 'Этот адрес хранилища виден только в домашней сети. С телефона через ' +
+          'мобильный интернет до него не достучаться — подключитесь к тому же Wi-Fi ' +
+          'или заведите хранилище в интернете.';
+      }
+      if (сеть) {
+        return 'Не удалось связаться с хранилищем: нет связи, адрес недоступен или ' +
+          'сервер не отвечает. Проверьте интернет и адрес' +
+          (адрес ? ' (' + адрес + ')' : '') + '.';
+      }
+      if (/401|403|unauthor|forbidden|ключ/i.test(текст)) {
+        return 'Хранилище ответило, но ключ доступа не подошёл. Попросите администратора ' +
+          'создать ссылку заново.';
+      }
+      if (/404/.test(текст)) {
+        return 'По этому адресу дерева нет. Попросите администратора создать ссылку заново.';
+      }
+      return текст;
+    },
+
     unpackLink: function (b64) {
       try {
         var t = b64.replace(/-/g, '+').replace(/_/g, '/');
@@ -10443,6 +10705,13 @@ table.data thead th{
       var cfg = this.unpackLink(b64);
       if (!cfg || !cfg.m) {
         this.toast('Ссылка повреждена');
+        location.hash = '';
+        if (S.users.length) this.gateLogin(); else this.gateFirstRun();
+        return;
+      }
+      if (cfg.e && Date.now() > cfg.e) {
+        this.toast('Срок ссылки истёк. Попросите администратора создать новую — ' +
+          'в настройках, «Доступ и защита».');
         location.hash = '';
         if (S.users.length) this.gateLogin(); else this.gateFirstRun();
         return;
@@ -10498,7 +10767,7 @@ table.data thead th{
           if (cfg.t) { self.gateInvite(cfg.t); return; }
           location.hash = '';
           self.gateLogin();
-        }, function (e) { err('Не вышло: ' + e.message); });
+        }, function (e) { err(self.syncTrouble(e, cfg)); });
       });
     },
 
@@ -10541,6 +10810,14 @@ table.data thead th{
       this.startSync();
       this.watchForHistory();
       setTimeout(function () { self.checkJunk(); }, 700);
+      /* ПИН-код: если он задан, программа открывается закрытой — так же,
+         как телефон. Отдельно запоминаем, что её закрыли руками. */
+      this.paintLockBtn();
+      var закрыто = false;
+      try { закрыто = localStorage.getItem('drevo.locked') === '1'; } catch (e) {}
+      var пин = this.pinInfo();
+      if (пин && (закрыто || пин.start !== false)) setTimeout(function () { self.lockNow(); }, 50);
+      else this.armIdle();
       this.watchInstall();
       /* Недосмотренные снимки. Программу могли закрыть на середине разбора —
          очередь пережила закрытие, продолжаем с того же места. Ждём минуту:
@@ -10617,7 +10894,9 @@ table.data thead th{
       put('btnCalendar', 'calendar');
       put('btnMap', 'map');
       put('btnSettings', 'settings');
+      put('btnLock', 'lock');
       put('btnLogout', 'logout');
+      put('zoomBack', 'back');
       put('zoomIn', 'plus');
       put('zoomOut', 'minus');
       put('zoomFit', 'expand');
@@ -10976,6 +11255,7 @@ table.data thead th{
       document.getElementById('btnCalendar').addEventListener('click', function () { self.openCalendar(); });
       document.getElementById('btnMap').addEventListener('click', function () { self.openMap(); });
       document.getElementById('btnAdd').addEventListener('click', function () { self.addPerson(); });
+      document.getElementById('btnLock').addEventListener('click', function () { self.lockNow(); });
       document.getElementById('btnLogout').addEventListener('click', function () {
         var Sy = global.Sync;
         var warn = (S.sync && S.sync.mode !== 'off' && S.dirty)
@@ -11004,6 +11284,7 @@ table.data thead th{
         self.markView();
         setTimeout(function () { self.tree.fit(true); }, 30);
       });
+      document.getElementById('zoomBack').addEventListener('click', function () { self.tree.goBack(); });
       document.getElementById('zoomIn').addEventListener('click', function () { self.tree.zoom(1.2); });
       document.getElementById('zoomOut').addEventListener('click', function () { self.tree.zoom(1 / 1.2); });
       document.getElementById('zoomFit').addEventListener('click', function () { self.tree.fit(); });
@@ -11698,9 +11979,11 @@ table.data thead th{
       this.mapModal = m;
       m.setPins(this.pins());
       m.fit();
+      /* Галочки меняют только набор точек. Раньше карта после каждой
+         из них вписывалась заново, и масштаб прыгал — человек терял место,
+         которое только что рассматривал. */
       this.bindMapFilter(document.getElementById('modalBack'), function () {
         m.setPins(self.pins());
-        m.fit();
       });
       // метка на карте — вход в карточку человека
       m.onPin = function (pin) {
@@ -11718,13 +12001,14 @@ table.data thead th{
         bar.innerHTML = this.mapFilterHtml();
         this.bindMapFilter(bar, function () {
           self0.map.setPins(self0.pins());
-          self0.map.fit();
         });
       }
-      if (!this.map) this.map = new global.MiniMap(host);
+      var первый = !this.map;
+      if (первый) this.map = new global.MiniMap(host);
       var pins = this.pins();
       this.map.setPins(pins);
-      if (pins.length) this.map.fit(); else this.map.draw();
+      // вписываем только при первом показе: дальше вид остаётся как был
+      if (первый && pins.length) this.map.fit(); else this.map.draw();
       var self = this;
       this.map.onPin = function (p) {
         self.showTab('tree');
@@ -12113,13 +12397,150 @@ table.data thead th{
       });
     },
 
+    /* ============ ПИН-код ============
+       Блокировка на время: содержимое закрывается, но из учётной записи
+       человек не выходит — пароль дерева и ключ шифрования остаются при
+       нём. Сам ПИН хранится только на этом устройстве и только свёрткой
+       (PBKDF2), как и пароль; по сети он не ходит. */
+    pinKey: function () {
+      return 'drevo.pin.' + ((S.session && S.session.userId) || 'me');
+    },
+    pinInfo: function () {
+      try { return JSON.parse(localStorage.getItem(this.pinKey()) || 'null'); }
+      catch (e) { return null; }
+    },
+    hasPin: function () { return !!this.pinInfo(); },
+    setPin: function (pin, опции) {
+      var self = this;
+      return U.hashPassword(String(pin)).then(function (kdf) {
+        var было = self.pinInfo() || {};
+        var зап = { kdf: kdf, auto: опции && опции.auto != null ? опции.auto : (было.auto == null ? 5 : было.auto),
+                    start: опции && опции.start != null ? опции.start : (было.start !== false) };
+        try { localStorage.setItem(self.pinKey(), JSON.stringify(зап)); } catch (e) {}
+        return зап;
+      });
+    },
+    updatePin: function (поля) {
+      var было = this.pinInfo();
+      if (!было) return;
+      Object.keys(поля).forEach(function (k) { было[k] = поля[k]; });
+      try { localStorage.setItem(this.pinKey(), JSON.stringify(было)); } catch (e) {}
+      this.armIdle();
+    },
+    clearPin: function () {
+      try { localStorage.removeItem(this.pinKey()); localStorage.removeItem('drevo.locked'); } catch (e) {}
+      this.paintLockBtn();
+    },
+    checkPin: function (pin) {
+      var info = this.pinInfo();
+      if (!info || !info.kdf) return Promise.resolve(false);
+      return U.hashPassword(String(pin), info.kdf.salt, info.kdf.iters).then(function (k) {
+        return k.hash === info.kdf.hash;
+      });
+    },
+
+    /** Закрыть содержимое. Учётная запись остаётся — это не выход. */
+    lockNow: function () {
+      if (!this.hasPin() || document.getElementById('lockscreen')) return;
+      try { localStorage.setItem('drevo.locked', '1'); } catch (e) {}
+      this.closeAllModals();
+      var self = this;
+      var el = document.createElement('div');
+      el.id = 'lockscreen';
+      el.className = 'lockscreen';
+      el.innerHTML =
+        '<div class="lock-card">' +
+        '<div class="lock-mark">' + global.Icon('lock') + '</div>' +
+        '<h1>Программа закрыта</h1>' +
+        '<p class="note">' + esc((S.session && S.session.displayName) || '') +
+        ' · введите ПИН-код, чтобы продолжить. Из учётной записи вы не вышли.</p>' +
+        '<input id="lockPin" type="password" inputmode="numeric" autocomplete="off" ' +
+        'maxlength="12" aria-label="ПИН-код">' +
+        '<div class="lock-pad" id="lockPad">' +
+        [1,2,3,4,5,6,7,8,9].map(function (n) { return '<button type="button" data-d="' + n + '">' + n + '</button>'; }).join('') +
+        '<button type="button" data-a="del">←</button>' +
+        '<button type="button" data-d="0">0</button>' +
+        '<button type="button" data-a="ok" class="ok">OK</button>' +
+        '</div>' +
+        '<div class="err" id="lockErr"></div>' +
+        '<button class="btn btn-sm" id="lockOut">Выйти из программы</button>' +
+        '</div>';
+      document.body.appendChild(el);
+      var поле = el.querySelector('#lockPin');
+      поле.focus();
+      var промахи = 0;
+      function открыть() {
+        var pin = поле.value;
+        if (!pin) return;
+        self.checkPin(pin).then(function (ok) {
+          if (!ok) {
+            промахи++;
+            поле.value = '';
+            el.querySelector('#lockErr').textContent = промахи < 3
+              ? 'ПИН-код не подошёл'
+              : 'ПИН-код не подошёл (' + промахи + '). Забыли — выйдите и войдите паролем.';
+            el.querySelector('.lock-card').classList.remove('shake');
+            void el.offsetWidth;
+            el.querySelector('.lock-card').classList.add('shake');
+            return;
+          }
+          try { localStorage.removeItem('drevo.locked'); } catch (e) {}
+          el.remove();
+          self.armIdle();
+        });
+      }
+      el.querySelector('#lockPad').addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.d) поле.value += b.dataset.d;
+        else if (b.dataset.a === 'del') поле.value = поле.value.slice(0, -1);
+        else открыть();
+      });
+      поле.addEventListener('keydown', function (e) { if (e.key === 'Enter') открыть(); });
+      el.querySelector('#lockOut').addEventListener('click', function () {
+        try { localStorage.removeItem('drevo.locked'); } catch (e) {}
+        el.remove();
+        var кн = document.getElementById('btnLogout');
+        if (кн) кн.click();
+      });
+    },
+
+    /** Таймер бездействия: через сколько минут закрыться самой. */
+    armIdle: function () {
+      var self = this;
+      clearTimeout(this._idleT);
+      var info = this.pinInfo();
+      if (!info || !info.auto) return;
+      this._idleT = setTimeout(function () { self.lockNow(); }, info.auto * 60000);
+      if (this._idleBound) return;
+      this._idleBound = true;
+      ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
+        document.addEventListener(ev, function () {
+          if (document.getElementById('lockscreen')) return;
+          clearTimeout(self._idleT);
+          var i2 = self.pinInfo();
+          if (i2 && i2.auto) self._idleT = setTimeout(function () { self.lockNow(); }, i2.auto * 60000);
+        }, { passive: true });
+      });
+    },
+    paintLockBtn: function () {
+      var b = document.getElementById('btnLock');
+      if (b) b.hidden = !this.hasPin();
+    },
+
     /* ============ настройки ============ */
     openSettings: function (which, isRestore) {
       var self = this;
       var p = S.prefs;
-      var tabs = [['look', 'Оформление'], ['sync', 'Синхронизация'], ['data', 'Данные'],
-        ['sec', 'Доступ и защита'], ['about', 'О программе']];
+      /* Хранилище и работа с данными — дело хозяина дерева. Родственнику
+         эти разделы не только не нужны: в них лежат ключи доступа и
+         кнопки, которыми можно стереть общее дерево. */
+      var админ = S.isAdmin();
+      var tabs = [['look', 'Оформление']];
+      if (админ) tabs.push(['sync', 'Синхронизация'], ['data', 'Данные']);
+      tabs.push(['sec', 'Доступ и защита'], ['about', 'О программе']);
       which = which || 'look';
+      if (!админ && (which === 'sync' || which === 'data')) which = 'look';
       var html =
         '<div class="sheet-tabs" id="setTabs">' +
         tabs.map(function (t) {
@@ -12138,6 +12559,12 @@ table.data thead th{
     },
     setPane: function (which) {
       var host = document.getElementById('setBody'), self = this, p = S.prefs;
+      if (!S.isAdmin() && (which === 'sync' || which === 'data')) {
+        host.innerHTML = '<div class="set-card"><h3>Этот раздел ведёт хозяин дерева</h3>' +
+          '<p class="note">Хранилище, загрузка и выгрузка дерева настраиваются ' +
+          'у администратора. Если нужно что-то поправить — напишите ему.</p></div>';
+        return;
+      }
       if (which === 'look') {
         var bgList = ['auto', '#f6f1e6', '#ffffff', '#eef3f7', '#eef5ee', '#f6eef2', '#2a2622', '#1a1714'];
         host.innerHTML =
@@ -12573,6 +13000,36 @@ table.data thead th{
           '<p class="note">Отпечаток или Face ID заменяет ввод логина. Работает на телефоне и на компьютере ' +
           'с датчиком, если программа открыта по защищённому адресу (https) или установлена как приложение.</p>' +
           '<div class="btn-row"><button class="btn btn-sm" id="secBio">Включить на этом устройстве</button></div></div>' +
+          /* ПИН-код — личная настройка каждого на своём устройстве,
+             поэтому она есть и у родственника, и у хозяина дерева. */
+          (function () {
+            var пин = self.pinInfo();
+            var мин = пин ? (пин.auto == null ? 5 : пин.auto) : 5;
+            return '<div class="set-card"><h3>Закрывать на ПИН-код</h3>' +
+              '<p class="note">Короткий код закрывает содержимое, не выходя из учётной записи: ' +
+              'дерево, фотографии и записи спрятаны, а пароль вводить заново не нужно. ' +
+              'Код хранится только на этом устройстве.</p>' +
+              (пин
+                ? '<p class="note">Сейчас: <b>ПИН-код задан</b></p>' +
+                  '<div class="set-row"><span>Закрывать само при бездействии</span>' +
+                  '<select id="pinAuto">' +
+                  [[0, 'не закрывать'], [1, 'через 1 минуту'], [5, 'через 5 минут'],
+                   [15, 'через 15 минут'], [60, 'через час']].map(function (x) {
+                    return '<option value="' + x[0] + '"' + (мин === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+                  }).join('') + '</select></div>' +
+                  '<div class="set-row"><span>Спрашивать при каждом запуске</span>' +
+                  '<input type="checkbox" id="pinStart"' + (пин.start !== false ? ' checked' : '') + '></div>' +
+                  '<div class="btn-row">' +
+                  '<button class="btn btn-sm" id="pinNow">Закрыть сейчас</button>' +
+                  '<button class="btn btn-sm" id="pinChange">Сменить код</button>' +
+                  '<button class="btn btn-sm btn-danger" id="pinOff">Убрать</button></div>'
+                : '<div class="row"><label for="pin1">ПИН-код (4–8 цифр)</label>' +
+                  '<input id="pin1" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>' +
+                  '<div class="row"><label for="pin2">Ещё раз</label>' +
+                  '<input id="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>' +
+                  '<div class="btn-row"><button class="btn btn-primary btn-sm" id="pinSet">Задать</button></div>') +
+              '<p class="note" id="pinSay"></p></div>';
+          })() +
           '<div class="set-card"><h3>Шифрование</h3>' +
           '<p class="note">Ключ выводится из пароля дерева (PBKDF2, 200 000 проходов) и живёт только в памяти ' +
           'во время сеанса. Файлы с замком хранятся и выгружаются в копию зашифрованными по AES-256-GCM.</p>' +
@@ -12597,10 +13054,24 @@ table.data thead th{
             '<p class="note">Это ваша собственная ссылка: откройте её на телефоне или втором ' +
             'компьютере, и программа сама подхватит настройки хранилища и заберёт дерево. ' +
             'Дальше входите тем же логином и паролем, что и здесь.</p>' +
+            '<p class="note" style="color:var(--warn)">Ссылка открывает доступ к хранилищу — ' +
+            'никому её не пересылайте. Она действует 7 дней, потом создайте новую.</p>' +
             '<div class="btn-row"><button class="btn btn-sm" id="secSelfLink">Показать ссылку</button></div>' +
             (S.sync && S.sync.mode !== 'off' ? '' :
               '<p class="note" style="color:var(--warn)">Синхронизация выключена — пока такая ссылка ' +
               'работать не будет. Включите её в разделе «Синхронизация».</p>') +
+            /* Частая и незаметная беда: программа открыта по https, а своё
+               хранилище поднято по http. На компьютере всё работает, а на
+               телефоне ссылка молча не срабатывает — браузер запрещает
+               такие запросы. Предупреждаем заранее, а не после. */
+            (function () {
+              var м = (S.sync || {}).mode, c = (S.sync || {})[м] || {};
+              if (location.protocol !== 'https:' || !/^http:\/\//i.test(c.url || '')) return '';
+              return '<p class="note" style="color:var(--warn)">Программа открыта по https, ' +
+                'а хранилище указано по http (' + esc(c.url) + '). На другом устройстве ' +
+                'такая ссылка не сработает: браузер запрещает смешанные запросы. ' +
+                'Нужен адрес хранилища на https — например, Supabase.</p>';
+            })() +
             '</div>' +
 
             '<div class="set-card"><h3>Пригласить родственника</h3>' +
@@ -12628,6 +13099,53 @@ table.data thead th{
             '</div>'
             : '<div class="set-card"><h3>Ваша роль</h3><p class="note">Вы вошли как пользователь. ' +
               'Приглашать других и снимать замки может только администратор дерева.</p></div>');
+        /* ---- ПИН-код ---- */
+        var скажи = function (t) {
+          var el = document.getElementById('pinSay');
+          if (el) el.textContent = t || '';
+        };
+        var pinSet = document.getElementById('pinSet');
+        if (pinSet) pinSet.addEventListener('click', function () {
+          var a = document.getElementById('pin1').value.trim();
+          var b2 = document.getElementById('pin2').value.trim();
+          if (!/^\d{4,8}$/.test(a)) return скажи('Нужны 4–8 цифр');
+          if (a !== b2) return скажи('Коды не совпали');
+          self.setPin(a).then(function () {
+            self.paintLockBtn();
+            self.armIdle();
+            self.toast('ПИН-код задан');
+            self.setPane('sec');
+          });
+        });
+        var pinOff = document.getElementById('pinOff');
+        if (pinOff) pinOff.addEventListener('click', function () {
+          self.confirm('Убрать ПИН-код?',
+            'Программа перестанет закрываться сама, и при запуске код спрашивать не будет.',
+            function () { self.clearPin(); self.toast('ПИН-код убран'); self.setPane('sec'); });
+        });
+        var pinNow = document.getElementById('pinNow');
+        if (pinNow) pinNow.addEventListener('click', function () {
+          self.closeModal();
+          self.lockNow();
+        });
+        var pinChange = document.getElementById('pinChange');
+        if (pinChange) pinChange.addEventListener('click', function () {
+          self.prompt('Новый ПИН-код', 'Четыре–восемь цифр.', '', function (v) {
+            v = String(v || '').trim();
+            if (!/^\d{4,8}$/.test(v)) { self.toast('Нужны 4–8 цифр'); return; }
+            self.setPin(v).then(function () { self.toast('ПИН-код изменён'); });
+          }, 'password');
+        });
+        var pinAuto = document.getElementById('pinAuto');
+        if (pinAuto) pinAuto.addEventListener('change', function () {
+          self.updatePin({ auto: +this.value });
+          self.toast(+this.value ? 'Будет закрываться через ' + this.value + ' мин' : 'Само закрываться не будет');
+        });
+        var pinStart = document.getElementById('pinStart');
+        if (pinStart) pinStart.addEventListener('change', function () {
+          self.updatePin({ start: this.checked });
+        });
+
         var bio = document.getElementById('secBio');
         if (bio) bio.addEventListener('click', function () { self.bioRegister(); });
         var unl = document.getElementById('secUnlock');
@@ -13572,6 +14090,7 @@ table.data thead th{
 
     /** Проверка при запуске. Отказ запоминаем, чтобы не спрашивать каждый раз. */
     checkJunk: function () {
+      if (!S.isAdmin()) return;        // чистить общее дерево — дело хозяина
       var junk = this.junkList();
       var было = 0;
       try { было = +localStorage.getItem('drevo.junkSkip') || 0; } catch (e) {}
