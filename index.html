@@ -1598,6 +1598,19 @@ table.data thead th{
 .kid-dot.sex-m{ border-color:var(--male-edge,#9db6cc); }
 .kid-dot.sex-f{ border-color:var(--female-edge,#d6a9bb); }
 .kid-dot:hover{ border-color:var(--accent); color:var(--accent); }
+
+/* Кружки родителей — сверху справа на карточке ребёнка. */
+.par-dock{ position:absolute; right:6px; top:-9px; display:flex; gap:3px; z-index:3; }
+.par-dot{
+  width:20px; height:20px; border-radius:50%; padding:0; cursor:pointer;
+  border:1px solid var(--line); background:var(--paper) center/cover no-repeat;
+  display:flex; align-items:center; justify-content:center; color:var(--ink-faint);
+  box-shadow:0 1px 3px rgba(0,0,0,.14);
+}
+.par-dot svg{ width:12px; height:12px; }
+.par-dot.sex-m{ border-color:var(--male-edge,#9db6cc); }
+.par-dot.sex-f{ border-color:var(--female-edge,#d6a9bb); }
+.par-dot:hover{ border-color:var(--accent); color:var(--accent); }
 </style>
 </head>
 <body>
@@ -3359,8 +3372,10 @@ table.data thead th{
        из дерева не должны. Когда человек сам ограничил число поколений,
        внизу стоят только совсем одинокие: остальные не пропали, они
        просто дальше, чем он попросил показывать. */
+    var кружком = res.shownAsDot || {};
     var loose = S.persons().filter(function (p) {
       if (res.map[p.id]) return false;
+      if (кружком[p.id]) return false;      // этого и так видно кружком у родни
       if (всех) return true;
       return !S.parentsOf(p.id).length && !S.spousesOf(p.id).length &&
              !S.childrenOf(p.id).length;
@@ -3715,6 +3730,60 @@ table.data thead th{
     });
 
     units.forEach(function (u) { if (u.parent) u.parent.kids.push(u); });
+
+    /* Родитель, нарисованный не прямо над ребёнком: его тоже показываем
+       кружком — на карточке ребёнка. Так отец, который сам по себе нигде
+       не стоит (развёлся, своей родни в дереве нет), не висит пустым
+       окошком посреди полотна, а виден там, где он к месту. */
+    this.parentsAway = {};
+    var верхние = this.parentsAway;
+    people.forEach(function (p) {
+      var cu = чей[p.id];
+      S.parentsOf(p.id).forEach(function (r) {
+        if (!чей[r.id]) return;
+        if (cu.parent && cu.parent.ids.indexOf(r.id) >= 0) return;   // стоит прямо над
+        верхние[p.id] = верхние[p.id] || [];
+        if (верхние[p.id].indexOf(r.id) < 0) верхние[p.id].push(r.id);
+      });
+    });
+
+    /* Кого и так видно кружком у родни: бывших супругов, детей из другой
+       ветви и таких вот родителей. Если человек нигде не привязан линией,
+       а кружком показан, отдельной карточки ему не нужно — она только
+       висит в пустоте и сбивает с толку. */
+    var показан = {};
+    Object.keys(ушли).forEach(function (pid) {
+      ушли[pid].forEach(function (cid) { показан[cid] = 1; });
+    });
+    Object.keys(верхние).forEach(function (cid) {
+      верхние[cid].forEach(function (pid) { показан[pid] = 1; });
+    });
+    people.forEach(function (p) {
+      S.formerSpouses(p.id).forEach(function (x) { показан[x.id] = 1; });
+    });
+    this.shownAsDot = показан;
+
+    var лишние = {};
+    units = units.filter(function (u) {
+      if (u.parent || u.kids.length) return true;          // привязан линиями
+      if (u.ids.every(function (id) { return показан[id]; })) {
+        u.ids.forEach(function (id) { лишние[id] = 1; });
+        return false;
+      }
+      /* Совсем без родни — таким не к чему привязать ни линию, ни кружок.
+         Их место в общем ряду внизу, под подписью, а не посреди полотна
+         отдельным окошком. */
+      var безРодни = u.ids.every(function (id) {
+        return !S.parentsOf(id).length && !S.childrenOf(id).length &&
+               !S.spousesOf(id).length && !S.formerSpouses(id).length;
+      });
+      return !безРодни;
+    });
+    if (Object.keys(лишние).length) {
+      people = people.filter(function (p) { return !лишние[p.id]; });
+      Object.keys(лишние).forEach(function (id) { delete чей[id]; });
+    }
+
     // дети в ряду — по старшинству
     units.forEach(function (u) {
       u.kids.sort(function (a, b) {
@@ -3854,7 +3923,7 @@ table.data thead th{
     this.units = units;          // пригодится для проверок раскладки
     var рядов = (maxGen - minGen) * LEVEL;
     return {
-      cards: cards, links: links, map: placed,
+      cards: cards, links: links, map: placed, shownAsDot: this.shownAsDot,
       w: PAD * 2 + (horiz ? рядов + CW : maxX),
       h: PAD * 2 + (horiz ? maxX : рядов + CH)
     };
@@ -4294,6 +4363,36 @@ table.data thead th{
     if (повтор) html += '<span class="node-echo" aria-hidden="true">↗</span>';
     el.innerHTML = html;
 
+    /* Родители, нарисованные не над этой карточкой: кружки сверху справа.
+       Обычно это второй родитель — тот, с кем давно разошлись. */
+    var сверху = ((this.parentsAway || {})[p.id] || []).filter(function (id) { return S.person(id); });
+    if (сверху.length) {
+      var pdock = document.createElement('div');
+      pdock.className = 'par-dock';
+      pdock.title = 'Родители, нарисованные в другом месте';
+      сверху.forEach(function (rid) {
+        var r = S.person(rid);
+        var dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'par-dot sex-' + (r.sex || 'U').toLowerCase();
+        dot.innerHTML = global.Icon(r.sex === 'F' ? 'personF' : 'personM');
+        dot.title = S.fullName(r) + ' — родитель';
+        dot.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.miniCard(r, dot, 'родитель');
+        });
+        if (prefs.showPhotos && r.photo) {
+          S.mediaURL(r.photo).then(function (url) {
+            if (!url) return;
+            dot.style.backgroundImage = 'url(' + url + ')';
+            dot.innerHTML = '';
+          });
+        }
+        pdock.appendChild(dot);
+      });
+      el.appendChild(pdock);
+    }
+
     /* Дети, нарисованные в другой ветви: маленькие кружки снизу. Нажатие
        показывает, кто это, и переносит к нему. Так родня видна на своём
        месте, а места на полотне занимает ровно столько, сколько надо. */
@@ -4423,6 +4522,9 @@ table.data thead th{
     var self = this;
     var old = document.getElementById('exPop');
     if (old) old.remove();
+    /* Человека может не быть на схеме вовсе — тогда и переходить некуда:
+       он живёт только кружком у родни и своей карточкой в списке. */
+    var вДереве = (this.cards || []).some(function (c) { return c.id === кто.id; });
     var pop = document.createElement('div');
     pop.className = 'ex-pop';
     pop.id = 'exPop';
@@ -4431,7 +4533,8 @@ table.data thead th{
       esc(S.years(кто) || 'годы неизвестны') + '</div>' +
       '<div class="btn-row">' +
       '<button class="btn btn-sm" data-ex="open">Открыть карточку</button>' +
-      '<button class="btn btn-sm" data-ex="show">Показать в дереве</button></div>';
+      (вДереве ? '<button class="btn btn-sm" data-ex="show">Показать в дереве</button>' : '') +
+      '</div>';
     document.body.appendChild(pop);
     var r = near.getBoundingClientRect();
     pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
@@ -4439,7 +4542,8 @@ table.data thead th{
     pop.querySelector('[data-ex="open"]').addEventListener('click', function () {
       pop.remove(); self.onSelect(кто.id);
     });
-    pop.querySelector('[data-ex="show"]').addEventListener('click', function () {
+    var кн = pop.querySelector('[data-ex="show"]');
+    if (кн) кн.addEventListener('click', function () {
       pop.remove(); self.jumpTo(кто.id);
     });
     setTimeout(function () {
@@ -10646,7 +10750,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '36', BUILD_DATE = '1 декабря 2026';
+  var BUILD = '37', BUILD_DATE = '2 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
