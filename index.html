@@ -1611,6 +1611,22 @@ table.data thead th{
 .par-dot.sex-m{ border-color:var(--male-edge,#9db6cc); }
 .par-dot.sex-f{ border-color:var(--female-edge,#d6a9bb); }
 .par-dot:hover{ border-color:var(--accent); color:var(--accent); }
+
+/* Список повторяющихся людей в настройках. */
+.twin-list{ max-height:46vh; overflow:auto; margin:8px 0; }
+.twin-row{
+  display:grid; grid-template-columns:1fr; gap:3px;
+  border:1px solid var(--line); border-radius:11px; padding:9px 11px; margin-bottom:7px;
+  background:var(--paper-2);
+}
+.twin-pick{ display:flex; align-items:center; gap:8px; cursor:pointer; }
+.twin-side{ font-size:12px; color:var(--ink-soft,#6b6257); }
+.twin-tag{
+  display:inline-block; min-width:68px; font-size:11px; padding:1px 6px; border-radius:6px;
+  background:var(--neutral,#eee6d6); color:var(--ink-soft,#6b6257); margin-right:5px;
+}
+.twin-tag.gone{ background:#f3d9df; color:#8a3a4d; }
+.twin-swap{ justify-self:start; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -2422,6 +2438,148 @@ table.data thead th{
         this.save();
       }
     },
+    /* ---------------- повторяющиеся люди ----------------
+       Один и тот же человек попадает в дерево дважды: дерево завели
+       заново, загрузили файл ещё раз, кто-то внёс родню вручную. На схеме
+       это видно сразу — одна и та же семья стоит двумя отдельными
+       ветвями, и связи между ними нет. Здесь мы их находим и сводим. */
+    normName: function (t) {
+      return String(t || '').toLowerCase().replace(/ё/g, 'е')
+        .replace(/[^a-zа-я0-9]+/gi, ' ').trim();
+    },
+    /** Год рождения, если он записан. */
+    birthYear: function (p) {
+      var d = (p && p.birth && p.birth.date) || '';
+      var m = String(d).match(/(\d{4})/);
+      return m ? +m[1] : null;
+    },
+    /** Насколько записи полны: при слиянии главной оставляем ту, где больше. */
+    weightOf: function (p) {
+      var n = 0;
+      ['surname', 'given', 'patronymic', 'sex'].forEach(function (k) { if (p[k]) n++; });
+      if (p.birth && p.birth.date) n += 2;
+      if (p.death && p.death.date) n += 2;
+      if (p.photo) n += 2;
+      n += (p.media || []).length;
+      n += (p.events || []).length;
+      n += (p.fields || []).length;
+      if (p.note) n++;
+      n += this.parentsOf(p.id).length + this.childrenOf(p.id).length + this.spousesOf(p.id).length;
+      return n;
+    },
+    /** Пары похожих людей: совпали имя и, если известны, годы рождения. */
+    findTwins: function () {
+      var self = this, people = this.persons();
+      var корзины = {};
+      people.forEach(function (p) {
+        var ф = self.normName(p.surname), и = self.normName(p.given);
+        if (!и && !ф) return;
+        var ключ = ф + '|' + и;
+        (корзины[ключ] = корзины[ключ] || []).push(p);
+      });
+      var пары = [];
+      Object.keys(корзины).forEach(function (k) {
+        var список = корзины[k];
+        if (список.length < 2) return;
+        for (var i = 0; i < список.length; i++) {
+          for (var j = i + 1; j < список.length; j++) {
+            var a = список[i], b = список[j];
+            var оа = self.normName(a.patronymic), об = self.normName(b.patronymic);
+            if (оа && об && оа !== об) continue;              // разные отчества
+            var га = self.birthYear(a), гб = self.birthYear(b);
+            if (га && гб && Math.abs(га - гб) > 2) continue;  // разные годы
+            if (a.sex && b.sex && a.sex !== b.sex) continue;  // разный пол
+            var точность = 1;
+            if (оа && об && оа === об) точность++;
+            if (га && гб && га === гб) точность += 2;
+            пары.push({ a: a, b: b, score: точность });
+          }
+        }
+      });
+      пары.sort(function (x, y) { return y.score - x.score; });
+      return пары;
+    },
+
+    /** Свести двоих в одного. Остаётся запись keepId, вторая исчезает,
+        а всё, что в ней было — родня, снимки, события, записи — переходит
+        к оставшейся. */
+    mergePersons: function (keepId, dropId) {
+      var keep = this.person(keepId), drop = this.person(dropId);
+      if (!keep || !drop || keepId === dropId) return false;
+      var имя = this.fullName(drop);
+
+      // 1. пустые поля добираем из второй записи
+      ['surname', 'given', 'patronymic', 'sex', 'maiden', 'note', 'photo'].forEach(function (k) {
+        if (!keep[k] && drop[k]) keep[k] = drop[k];
+      });
+      ['birth', 'death'].forEach(function (k) {
+        keep[k] = keep[k] || {};
+        Object.keys(drop[k] || {}).forEach(function (f) {
+          if (!keep[k][f] && drop[k][f]) keep[k][f] = drop[k][f];
+        });
+      });
+      ['events', 'fields', 'media'].forEach(function (k) {
+        keep[k] = (keep[k] || []).concat(drop[k] || []);
+        var было = {};
+        keep[k] = keep[k].filter(function (x) {
+          var id = (x && x.id) || x;
+          if (было[id]) return false;
+          было[id] = 1; return true;
+        });
+      });
+
+      // 2. снимки и папки переписываем на оставшегося
+      var self = this;
+      this.allMedia().forEach(function (m) {
+        if (m.personId === dropId) { m.personId = keepId; m.updated = nowISO(); }
+        (m.faces || []).forEach(function (f) { if (f.person === dropId) f.person = keepId; });
+      });
+      Object.keys(this.tree.folders || {}).forEach(function (fid) {
+        var f = this.tree.folders[fid];
+        if (f.personId === dropId) f.personId = keepId;
+      }, this);
+
+      // 3. родня: везде, где стояла вторая запись, теперь первая
+      Object.keys(this.tree.families).forEach(function (fid) {
+        var f = self.tree.families[fid];
+        if (f.husb === dropId) f.husb = keepId;
+        if (f.wife === dropId) f.wife = keepId;
+        if ((f.children || []).indexOf(dropId) >= 0) {
+          f.children = f.children.map(function (c) { return c === dropId ? keepId : c; });
+        }
+        if (f.husb && f.husb === f.wife) f.wife = null;        // сам себе супруг — убираем
+        f.children = (f.children || []).filter(function (c, i, arr) {
+          return c !== f.husb && c !== f.wife && arr.indexOf(c) === i;
+        });
+        f.updated = nowISO();
+      });
+
+      // 4. одинаковые семьи сводим в одну
+      var видели = {};
+      Object.keys(this.tree.families).forEach(function (fid) {
+        var f = self.tree.families[fid];
+        var ключ = (f.husb || '-') + '+' + (f.wife || '-');
+        if (ключ === '-+-') return;
+        if (!видели[ключ]) { видели[ключ] = fid; return; }
+        var старшая = self.tree.families[видели[ключ]];
+        (f.children || []).forEach(function (c) {
+          if (старшая.children.indexOf(c) < 0) старшая.children.push(c);
+        });
+        старшая.updated = nowISO();
+        delete self.tree.families[fid];
+        self.bury(fid);
+      });
+
+      // 5. вторая запись уходит, не утаскивая за собой снимки
+      drop.media = [];
+      this.removePerson(dropId, true);
+      if (this.tree.meta.rootId === dropId) this.tree.meta.rootId = keepId;
+      keep.updated = nowISO();
+      this.log('edit', 'Объединены записи: ' + имя + ' → ' + this.fullName(keep), keepId);
+      this.save();
+      return true;
+    },
+
     fullName: function (p) {
       if (!p) return '';
       var parts = [p.surname, p.given, p.patronymic].filter(Boolean);
@@ -10750,7 +10908,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '37', BUILD_DATE = '2 декабря 2026';
+  var BUILD = '38', BUILD_DATE = '3 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -10999,6 +11157,9 @@ table.data thead th{
       this.startSync();
       this.watchForHistory();
       setTimeout(function () { self.checkJunk(); }, 700);
+      setTimeout(function () {
+        if (!document.querySelector('.modal')) self.checkTwins();
+      }, 1400);
       /* ПИН-код: если он задан, программа открывается закрытой — так же,
          как телефон. Отдельно запоминаем, что её закрыли руками. */
       this.paintLockBtn();
@@ -13011,6 +13172,14 @@ table.data thead th{
           'оседают технические строки вместо имён. Проверка найдёт такие записи и уберёт их.</p>' +
           '<div class="btn-row"><button class="btn btn-sm" id="dtJunk">Найти мусорные записи</button></div>' +
           '<p class="note" id="dtJunkSay"></p></div>' +
+
+          '<div class="set-card"><h3>Повторяющиеся люди</h3>' +
+          '<p class="note">Если один и тот же человек попал в дерево дважды, его родня ' +
+          'расходится на две ветви, и связи между ними нет. Программа найдёт таких по ' +
+          'имени и году рождения и сведёт в одну запись — родня, снимки, события и ' +
+          'записи перейдут к ней.</p>' +
+          '<div class="btn-row"><button class="btn btn-sm" id="dtTwins">Найти повторы</button></div>' +
+          '<div id="dtTwinsBox"></div></div>' +
           (S.isAdmin() ?
           '<div class="set-card"><h3>Очистить дерево</h3>' +
           '<p class="note">Убирает всех людей, связи и вложенные файлы с этого устройства. ' +
@@ -13092,6 +13261,9 @@ table.data thead th{
               self.saveFile(blob, fname('zip'));
             });
         });
+        var twinsBox = document.getElementById('dtTwins');
+        if (twinsBox) twinsBox.addEventListener('click', function () { self.showTwins(); });
+
         document.getElementById('dtJunk').addEventListener('click', function () {
           var say = document.getElementById('dtJunkSay');
           var junk = self.junkList();
@@ -14247,6 +14419,84 @@ table.data thead th{
       back.hidden = true;
       back.innerHTML = '';
     },
+    /* ---------------- повторяющиеся люди ---------------- */
+    showTwins: function () {
+      var self = this;
+      var box = document.getElementById('dtTwinsBox');
+      if (!box) return;
+      var пары = S.findTwins();
+      if (!пары.length) {
+        box.innerHTML = '<p class="note">Повторов не нашлось — каждый человек в дереве один.</p>';
+        return;
+      }
+      function строка(п, i) {
+        var a = п.a, b = п.b;
+        // слева оставляем ту запись, где больше сведений
+        var keep = S.weightOf(a) >= S.weightOf(b) ? a : b;
+        var drop = keep === a ? b : a;
+        var опис = function (x) {
+          var ч = [];
+          if (S.years(x)) ч.push(S.years(x));
+          var р = S.parentsOf(x.id).length, д = S.childrenOf(x.id).length,
+              с = S.spousesOf(x.id).length, ф = (x.media || []).length;
+          if (р) ч.push('родителей: ' + р);
+          if (с) ч.push('супругов: ' + с);
+          if (д) ч.push('детей: ' + д);
+          if (ф) ч.push('файлов: ' + ф);
+          return ч.join(' · ') || 'сведений почти нет';
+        };
+        return '<div class="twin-row" data-i="' + i + '">' +
+          '<label class="twin-pick"><input type="checkbox" class="twin-on" checked>' +
+          '<b>' + esc(S.fullName(keep)) + '</b></label>' +
+          '<div class="twin-side"><span class="twin-tag">остаётся</span> ' + esc(опис(keep)) + '</div>' +
+          '<div class="twin-side"><span class="twin-tag gone">исчезнет</span> ' + esc(опис(drop)) + '</div>' +
+          '<input type="hidden" class="twin-keep" value="' + keep.id + '">' +
+          '<input type="hidden" class="twin-drop" value="' + drop.id + '">' +
+          '<button class="btn btn-sm twin-swap" type="button">Поменять местами</button>' +
+          '</div>';
+      }
+      box.innerHTML = '<p class="note">Нашлось пар: <b>' + пары.length + '</b>. ' +
+        'Проверьте каждую: объединять стоит только тех, кто и правда один человек.</p>' +
+        '<div class="twin-list">' + пары.map(строка).join('') + '</div>' +
+        '<div class="btn-row"><button class="btn btn-primary btn-sm" id="dtTwinsGo">' +
+        'Объединить отмеченные</button></div>';
+
+      box.querySelectorAll('.twin-swap').forEach(function (кн) {
+        кн.addEventListener('click', function () {
+          var row = кн.closest('.twin-row');
+          var k = row.querySelector('.twin-keep'), d = row.querySelector('.twin-drop');
+          var t = k.value; k.value = d.value; d.value = t;
+          var имя = row.querySelector('.twin-pick b');
+          имя.textContent = S.fullName(S.person(k.value));
+          var стороны = row.querySelectorAll('.twin-side');
+          var первая = стороны[0].innerHTML, вторая = стороны[1].innerHTML;
+          стороны[0].innerHTML = вторая.replace('gone">исчезнет', '">остаётся');
+          стороны[1].innerHTML = первая.replace('">остаётся', 'gone">исчезнет');
+        });
+      });
+      document.getElementById('dtTwinsGo').addEventListener('click', function () {
+        var строки = Array.prototype.slice.call(box.querySelectorAll('.twin-row'))
+          .filter(function (r) { return r.querySelector('.twin-on').checked; });
+        if (!строки.length) { self.toast('Ничего не отмечено'); return; }
+        self.confirm('Объединить записей: ' + строки.length + '?',
+          'Для каждой пары останется запись слева, вторая исчезнет, а её родня, снимки ' +
+          'и записи перейдут к оставшейся. Отменить можно в «Откате изменений».',
+          function () {
+            if (global.History) global.History.snapshot('перед объединением повторов');
+            var n = 0;
+            строки.forEach(function (r) {
+              if (S.mergePersons(r.querySelector('.twin-keep').value,
+                                 r.querySelector('.twin-drop').value)) n++;
+            });
+            S.save(true);
+            self.tree.render();
+            self.renderTabs();
+            self.toast('Объединено записей: ' + n + '. В дереве людей: ' + S.persons().length);
+            self.showTwins();
+          });
+      });
+    },
+
     /* ---------------- мусорные записи ----------------
        Это следы неверно разобранного файла: строки GEDCOM, попавшие в
        список людей. Они могли осесть в дереве давно, поэтому программа
@@ -14287,6 +14537,26 @@ table.data thead th{
     },
 
     /** Проверка при запуске. Отказ запоминаем, чтобы не спрашивать каждый раз. */
+    /** Проверка при запуске: нет ли в дереве одного человека дважды.
+        Спрашиваем только про уверенные совпадения — полное имя с отчеством
+        и один год рождения. Отказ запоминаем. */
+    checkTwins: function () {
+      if (!S.isAdmin()) return;
+      var пары = S.findTwins().filter(function (п) { return п.score >= 4; });
+      var было = 0;
+      try { было = +localStorage.getItem('drevo.twinsSkip') || 0; } catch (e) {}
+      if (!пары.length || пары.length === было) return;
+      var self = this;
+      this.confirm('Похоже, в дереве есть повторы: ' + пары.length,
+        'У этих людей совпали имя, отчество и год рождения — скорее всего, один и тот же ' +
+        'человек попал в дерево дважды. Из-за этого его родня расходится на две ветви, ' +
+        'не связанные между собой. Например: ' +
+        пары.slice(0, 3).map(function (п) { return S.fullName(п.a); }).join(' · ') +
+        '. Показать список?',
+        function () { self.openSettings('data'); setTimeout(function () { self.showTwins(); }, 300); },
+        function () { try { localStorage.setItem('drevo.twinsSkip', пары.length); } catch (e) {} });
+    },
+
     checkJunk: function () {
       if (!S.isAdmin()) return;        // чистить общее дерево — дело хозяина
       var junk = this.junkList();
