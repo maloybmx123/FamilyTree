@@ -1627,6 +1627,24 @@ table.data thead th{
 }
 .twin-tag.gone{ background:#f3d9df; color:#8a3a4d; }
 .twin-swap{ justify-self:start; margin-top:4px; }
+
+/* Пока возвращаться некуда — кнопка на месте, но приглушена. */
+.zoom button:disabled{ opacity:.35; cursor:default; }
+
+/* Кружок, за которым свёрнута целая ветвь: с плюсиком. */
+.kid-dot.has-branch::after, .par-dot.has-branch::after{
+  content:'+'; position:absolute; right:-3px; bottom:-4px;
+  width:11px; height:11px; line-height:10px; font-size:10px; text-align:center;
+  border-radius:50%; background:var(--accent); color:#fff;
+}
+.kid-dot, .par-dot{ position:relative; }
+.zoom button.on{ color:var(--accent); }
+.ex-dot.has-branch::after{
+  content:'+'; position:absolute; right:-3px; bottom:-4px;
+  width:11px; height:11px; line-height:10px; font-size:10px; text-align:center;
+  border-radius:50%; background:var(--accent); color:#fff;
+}
+.ex-dot{ position:relative; }
 </style>
 </head>
 <body>
@@ -1684,7 +1702,8 @@ table.data thead th{
       <div class="tree-empty" id="treeEmpty" hidden></div>
       <div class="home-dates" id="homeDates" hidden></div>
       <div class="zoomdock">
-        <button id="zoomBack" type="button" title="Вернуться к прежнему виду" aria-label="Вернуться к прежнему виду" hidden></button>
+        <button id="zoomBranch" type="button" title="Показать все ветви" aria-label="Показать все ветви"></button>
+        <button id="zoomBack" type="button" title="Возвращаться пока некуда" aria-label="Вернуться к прежнему виду" disabled></button>
         <button id="zoomIn" type="button" title="Приблизить" aria-label="Приблизить"></button>
         <button id="zoomOut" type="button" title="Отдалить" aria-label="Отдалить"></button>
         <button id="zoomFit" type="button" title="Вписать всё дерево" aria-label="Вписать всё дерево"></button>
@@ -3534,6 +3553,7 @@ table.data thead th{
     var loose = S.persons().filter(function (p) {
       if (res.map[p.id]) return false;
       if (кружком[p.id]) return false;      // этого и так видно кружком у родни
+      if ((res.hidden || {})[p.id]) return false;   // в свёрнутой ветви
       if (всех) return true;
       return !S.parentsOf(p.id).length && !S.spousesOf(p.id).length &&
              !S.childrenOf(p.id).length;
@@ -3887,6 +3907,14 @@ table.data thead th{
       });
     });
 
+    /* Ребёнок должен стоять ровно на ряд ниже родителей. Если по рядам
+       он оказался дальше (так бывает, когда второй родитель из другого
+       колена), линия тянулась бы через полдерева и выглядела уходящей в
+       пустоту. Такого ребёнка отделяем в свою ветвь — к нему ведёт
+       кружок на карточке родителя. */
+    units.forEach(function (u) {
+      if (u.parent && u.gen !== u.parent.gen + 1) u.parent = null;
+    });
     units.forEach(function (u) { if (u.parent) u.parent.kids.push(u); });
 
     /* Родитель, нарисованный не прямо над ребёнком: его тоже показываем
@@ -3940,6 +3968,57 @@ table.data thead th{
     if (Object.keys(лишние).length) {
       people = people.filter(function (p) { return !лишние[p.id]; });
       Object.keys(лишние).forEach(function (id) { delete чей[id]; });
+    }
+
+    /* ---- отдельные ветви прячем ----
+       Ветвь, не связанная с главным деревом ни одной линией, но до которой
+       можно дойти кружком (бывшая жена, второй родитель, ребёнок в другой
+       семье), по умолчанию не показывается. Нажал кружок — «Показать
+       ветвь», и она разворачивается рядом. Иначе полотно забито семьями,
+       которые к делу сейчас не относятся. */
+    function корневой(u) {
+      var x = u, шаг = 0;
+      while (x.parent && шаг++ < 200) x = x.parent;
+      return x;
+    }
+    this.blockOf = {};
+    var блоки = {}, blockOf = this.blockOf;
+    units.forEach(function (u) {
+      var ключ = корневой(u).ids[0];
+      блоки[ключ] = блоки[ключ] || { ключ: ключ, units: [], люди: 0, вкружке: false };
+      блоки[ключ].units.push(u);
+      блоки[ключ].люди += u.ids.length;
+      u.ids.forEach(function (id) {
+        blockOf[id] = ключ;
+        if (показан[id]) блоки[ключ].вкружке = true;
+      });
+    });
+    var ключи = Object.keys(блоки);
+    var главный = (this.focusId && blockOf[this.focusId]) || null;
+    if (!главный) {
+      ключи.forEach(function (k) {
+        if (!главный || блоки[k].люди > блоки[главный].люди) главный = k;
+      });
+    }
+    this.openBranches = this.openBranches || {};
+    var открытые = this.openBranches, скрытые = {};
+    this.hiddenPeople = {};
+    var спрятаны = this.hiddenPeople;
+    ключи.forEach(function (k) {
+      if (k === главный || открытые[k]) return;
+      if (!блоки[k].вкружке) return;        // иначе человек исчез бы совсем
+      скрытые[k] = 1;
+      блоки[k].units.forEach(function (u) {
+        u.ids.forEach(function (id) { спрятаны[id] = 1; });
+      });
+    });
+    this.hiddenBlocks = скрытые;
+    this.blockSize = {};
+    var размеры = this.blockSize;
+    ключи.forEach(function (k) { размеры[k] = блоки[k].люди; });
+    this.branchCount = Object.keys(скрытые).length;
+    if (Object.keys(скрытые).length) {
+      units = units.filter(function (u) { return !скрытые[корневой(u).ids[0]]; });
     }
 
     // дети в ряду — по старшинству
@@ -4082,6 +4161,7 @@ table.data thead th{
     var рядов = (maxGen - minGen) * LEVEL;
     return {
       cards: cards, links: links, map: placed, shownAsDot: this.shownAsDot,
+      hidden: this.hiddenPeople,
       w: PAD * 2 + (horiz ? рядов + CW : maxX),
       h: PAD * 2 + (horiz ? maxX : рядов + CH)
     };
@@ -4099,7 +4179,13 @@ table.data thead th{
     var y = res.h + 10, ширина = res.w, круг = 0;
 
     function осталось() {
-      return S.persons().filter(function (p) { return !res.map[p.id]; });
+      var скрыт = self.hiddenPeople || {}, кружком = self.shownAsDot || {};
+      return S.persons().filter(function (p) {
+        if (res.map[p.id]) return false;
+        if (скрыт[p.id]) return false;      // свёрнутая ветвь — её разворачивают кружком
+        if (кружком[p.id]) return false;    // этот и так виден кружком у родни
+        return true;
+      });
     }
     /* Начинать ветвь лучше со старшего: тогда она ляжет сверху вниз,
        как и главное дерево, а не с середины. */
@@ -4437,6 +4523,8 @@ table.data thead th{
     }).join('');
     this.svg.innerHTML = видимые + ловушки;
     this.bindLinks();
+    this.paintBack();
+    this.paintBranchBtn();
 
     // карточки и подписи отдельных ветвей
     var frag = document.createDocumentFragment();
@@ -4532,7 +4620,8 @@ table.data thead th{
         var r = S.person(rid);
         var dot = document.createElement('button');
         dot.type = 'button';
-        dot.className = 'par-dot sex-' + (r.sex || 'U').toLowerCase();
+        dot.className = 'par-dot sex-' + (r.sex || 'U').toLowerCase() +
+          (self.hiddenBlocks && self.hiddenBlocks[(self.blockOf || {})[rid]] ? ' has-branch' : '');
         dot.innerHTML = global.Icon(r.sex === 'F' ? 'personF' : 'personM');
         dot.title = S.fullName(r) + ' — родитель';
         dot.addEventListener('click', function (e) {
@@ -4563,7 +4652,8 @@ table.data thead th{
         var k = S.person(kid);
         var dot = document.createElement('button');
         dot.type = 'button';
-        dot.className = 'kid-dot sex-' + (k.sex || 'U').toLowerCase();
+        dot.className = 'kid-dot sex-' + (k.sex || 'U').toLowerCase() +
+          (self.hiddenBlocks && self.hiddenBlocks[(self.blockOf || {})[kid]] ? ' has-branch' : '');
         dot.innerHTML = global.Icon(k.sex === 'F' ? 'personF' : 'personM');
         dot.title = S.fullName(k) + ' — нарисован(а) в другой ветви';
         dot.addEventListener('click', function (e) {
@@ -4628,12 +4718,15 @@ table.data thead th{
       бывшие.forEach(function (ex) {
         var dot = document.createElement('button');
         dot.type = 'button';
-        dot.className = 'ex-dot sex-' + (ex.sex || 'U').toLowerCase();
+        dot.className = 'ex-dot sex-' + (ex.sex || 'U').toLowerCase() +
+          (self.hiddenBlocks && self.hiddenBlocks[(self.blockOf || {})[ex.id]] ? ' has-branch' : '');
         dot.innerHTML = global.Icon(ex.sex === 'F' ? 'personF' : 'personM');
         dot.title = 'Бывш.: ' + S.fullName(ex);
         dot.addEventListener('click', function (e) {
           e.stopPropagation();
-          self.exCard(ex, dot);
+          var свёрнута = self.hiddenBlocks && self.hiddenBlocks[(self.blockOf || {})[ex.id]];
+          if (свёрнута) self.miniCard(ex, dot, 'бывший супруг');
+          else self.exCard(ex, dot);
         });
         if (prefs.showPhotos && ex.photo) {
           S.mediaURL(ex.photo).then(function (url) {
@@ -4683,6 +4776,9 @@ table.data thead th{
     /* Человека может не быть на схеме вовсе — тогда и переходить некуда:
        он живёт только кружком у родни и своей карточкой в списке. */
     var вДереве = (this.cards || []).some(function (c) { return c.id === кто.id; });
+    var блок = (this.blockOf || {})[кто.id];
+    var свёрнута = !!(блок && (this.hiddenBlocks || {})[блок]);
+    var развёрнута = !!(блок && (this.openBranches || {})[блок]);
     var pop = document.createElement('div');
     pop.className = 'ex-pop';
     pop.id = 'exPop';
@@ -4692,7 +4788,11 @@ table.data thead th{
       '<div class="btn-row">' +
       '<button class="btn btn-sm" data-ex="open">Открыть карточку</button>' +
       (вДереве ? '<button class="btn btn-sm" data-ex="show">Показать в дереве</button>' : '') +
-      '</div>';
+      (свёрнута ? '<button class="btn btn-sm btn-primary" data-ex="branch">Показать ветвь</button>' : '') +
+      (развёрнута ? '<button class="btn btn-sm" data-ex="hide">Скрыть ветвь</button>' : '') +
+      '</div>' +
+      (свёрнута ? '<div class="ex-sub">Эта ветвь свёрнута: ' +
+        ((this.blockSize || {})[блок] || 0) + ' чел. на схеме сейчас не показаны.</div>' : '');
     document.body.appendChild(pop);
     var r = near.getBoundingClientRect();
     pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
@@ -4703,6 +4803,26 @@ table.data thead th{
     var кн = pop.querySelector('[data-ex="show"]');
     if (кн) кн.addEventListener('click', function () {
       pop.remove(); self.jumpTo(кто.id);
+    });
+    var раз = pop.querySelector('[data-ex="branch"]');
+    if (раз) раз.addEventListener('click', function () {
+      pop.remove();
+      self.openBranches = self.openBranches || {};
+      self.openBranches[блок] = 1;
+      self.pushView();
+      self.render();
+      self.centerOn(кто.id);
+      self.flash(кто.id);
+      if (global.App && global.App.toast) {
+        global.App.toast('Ветвь показана. Свернуть обратно — тем же кружком.');
+      }
+    });
+    var скр = pop.querySelector('[data-ex="hide"]');
+    if (скр) скр.addEventListener('click', function () {
+      pop.remove();
+      delete (self.openBranches || {})[блок];
+      self.render();
+      if (global.App && global.App.toast) global.App.toast('Ветвь свёрнута');
     });
     setTimeout(function () {
       var close = function (e) {
@@ -4836,8 +4956,39 @@ table.data thead th{
   };
   Tree.prototype.paintBack = function () {
     var b = document.getElementById('zoomBack');
-    if (b) b.hidden = !(this.views && this.views.length);
+    if (!b) return;
+    /* Кнопка стоит на месте всегда: пока возвращаться некуда, она просто
+       приглушена. Прятать её совсем — значит заставить человека гадать,
+       есть ли вообще возврат. */
+    b.hidden = false;
+    var есть = !!(this.views && this.views.length);
+    b.disabled = !есть;
+    b.title = есть ? 'Вернуться к прежнему виду' : 'Возвращаться пока некуда';
   };
+  /** Показать все свёрнутые ветви или спрятать их обратно. */
+  Tree.prototype.toggleBranches = function () {
+    var было = Object.keys(this.hiddenBlocks || {});
+    if (было.length) {
+      var open = this.openBranches = this.openBranches || {};
+      было.forEach(function (k) { open[k] = 1; });
+      this.render();
+      this.fit(false);
+      return 'все';
+    }
+    this.openBranches = {};
+    this.render();
+    this.fit(false);
+    return 'свёрнуто';
+  };
+
+  Tree.prototype.paintBranchBtn = function () {
+    var b = document.getElementById('zoomBranch');
+    if (!b) return;
+    var n = Object.keys(this.hiddenBlocks || {}).length;
+    b.classList.toggle('on', n > 0);
+    b.title = n ? ('Показать все ветви (свёрнуто: ' + n + ')') : 'Свернуть боковые ветви';
+  };
+
   Tree.prototype.goBack = function () {
     if (!this.views || !this.views.length) return;
     var v = this.views.pop();
@@ -10908,7 +11059,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '38', BUILD_DATE = '3 декабря 2026';
+  var BUILD = '39', BUILD_DATE = '3 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -11246,6 +11397,7 @@ table.data thead th{
       put('btnSettings', 'settings');
       put('btnLock', 'lock');
       put('btnLogout', 'logout');
+      put('zoomBranch', 'branch');
       put('zoomBack', 'back');
       put('zoomIn', 'plus');
       put('zoomOut', 'minus');
@@ -11633,6 +11785,10 @@ table.data thead th{
         self.tree.setMode(b.dataset.view);
         self.markView();
         setTimeout(function () { self.tree.fit(true); }, 30);
+      });
+      document.getElementById('zoomBranch').addEventListener('click', function () {
+        var r = self.tree.toggleBranches();
+        self.toast(r === 'все' ? 'Показаны все ветви' : 'Боковые ветви свёрнуты');
       });
       document.getElementById('zoomBack').addEventListener('click', function () { self.tree.goBack(); });
       document.getElementById('zoomIn').addEventListener('click', function () { self.tree.zoom(1.2); });
