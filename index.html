@@ -2350,6 +2350,7 @@ table.data thead th{
         lineColor: '',         // цвет линий связи; пусто — как было задумано
         lineWidth: 2,          // толщина линий связи
         bend: 0,               // скругление поворотов линий, px
+        mateGap: 30,           // просвет между мужем и женой, px
         genUp: 0,              // поколений вверх; 0 — все
         genDown: 0,            // поколений вниз; 0 — все
         lineFar: '',           // цвет дальних связей; пусто — как в программе
@@ -3756,7 +3757,10 @@ table.data thead th{
     var prefs = S.prefs, CW = prefs.card.w, CH = prefs.card.h;
     var horiz = this.mode === 'horizontal';
     var LEVEL = horiz ? CW + 110 : CH + 78;      // шаг между поколениями
-    var MATE = horiz ? CH + 10 : CW + 12;        // шаг внутри пары
+    /* Просвет между мужем и женой. Был в 12 точек — линия к детям шла
+       впритирку к краям эскизов и читалась как приклеенная. */
+    var ЗАЗОР = prefs.mateGap == null ? 30 : +prefs.mateGap;
+    var MATE = horiz ? CH + ЗАЗОР : CW + ЗАЗОР;
     var CARD = horiz ? CH : CW;                  // размер эскиза вдоль ряда
     var GAP = horiz ? 22 : 26;                   // просвет между соседями
 
@@ -4000,6 +4004,28 @@ table.data thead th{
         if (!главный || блоки[k].люди > блоки[главный].люди) главный = k;
       });
     }
+
+    /* Кровная родня: от выбранного человека идём только по линиям
+       «родитель — ребёнок», через браки не перескакиваем. Так в кровную
+       родню попадают предки, потомки, братья, сёстры, их дети и
+       двоюродные — вся настоящая родословная, даже если на схеме она
+       разошлась на несколько ветвей. Остальное — семьи тех, кто вошёл в
+       род через брак: вот их и можно свернуть. */
+    var кровь = {};
+    (function () {
+      var начало = this.focusId && S.person(this.focusId) ? this.focusId
+                 : (блоки[главный] && блоки[главный].units[0].ids[0]);
+      if (!начало) return;
+      var очередь = [начало];
+      кровь[начало] = 1;
+      while (очередь.length) {
+        var x = очередь.shift();
+        [].concat(S.parentsOf(x), S.childrenOf(x)).forEach(function (r) {
+          if (r && !кровь[r.id]) { кровь[r.id] = 1; очередь.push(r.id); }
+        });
+      }
+    }).call(this);
+    this.bloodKin = кровь;
     this.openBranches = this.openBranches || {};
     var открытые = this.openBranches, скрытые = {};
     this.hiddenPeople = {};
@@ -4007,6 +4033,11 @@ table.data thead th{
     ключи.forEach(function (k) {
       if (k === главный || открытые[k]) return;
       if (!блоки[k].вкружке) return;        // иначе человек исчез бы совсем
+      // в ветви есть кровная родня — это часть родословной, не прячем
+      var своя = блоки[k].units.some(function (u) {
+        return u.ids.some(function (id) { return кровь[id]; });
+      });
+      if (своя) return;
       скрытые[k] = 1;
       блоки[k].units.forEach(function (u) {
         u.ids.forEach(function (id) { спрятаны[id] = 1; });
@@ -11059,7 +11090,7 @@ table.data thead th{
 
   /* Номер сборки. Виден на экране входа — по нему сразу понятно,
      обновилась ли программа на сайте и на телефоне. */
-  var BUILD = '39', BUILD_DATE = '3 декабря 2026';
+  var BUILD = '40', BUILD_DATE = '3 декабря 2026';
 
   /** «90 секунд», «5 мин», «1 ч» — чтобы подпись читалась, а не считалась */
   function everyText(sec) {
@@ -13132,6 +13163,10 @@ table.data thead th{
           rng('Толщина линий', 'stLineW', 1, 6, p.lineWidth || 2, 'px') +
           rng('Скругление поворотов', 'stBend', 0, 24, p.bend || 0, 'px') +
           '<p class="note">Ноль — прямые углы, как на чертеже.</p>' +
+          rng('Просвет между супругами', 'stMate', 12, 80,
+              p.mateGap == null ? 30 : p.mateGap, 'px') +
+          '<p class="note">Расстояние между мужем и женой. Чем шире, тем свободнее ' +
+          'проходит линия к детям.</p>' +
           rng('Поколений вверх', 'stGenUp', 0, 12, p.genUp || 0, '', 'все') +
           rng('Поколений вниз', 'stGenDown', 0, 12, p.genDown || 0, '', 'все') +
           '<p class="note">Ноль — показывать все поколения, сколько есть. ' +
@@ -13189,6 +13224,7 @@ table.data thead th{
 
         bindRange('stLineW', function (v) { p.lineWidth = v; });
         bindRange('stBend', function (v) { p.bend = v; });
+        bindRange('stMate', function (v) { p.mateGap = v; });
         bindRange('stGenUp', function (v) { p.genUp = v; });
         bindRange('stGenDown', function (v) { p.genDown = v; });
         var bgZoom = document.getElementById('stBgZoom');
